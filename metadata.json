@@ -1,0 +1,6 @@
+{
+  "name": "Eastud",
+  "description": "Plan Smart. Work Better. Achieve More. An offline-first smart productivity management platform with Gemini AI assistance, analytics, Kanban, calendar, focus timer, gamification, and Firebase cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

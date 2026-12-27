@@ -1,0 +1,171 @@
+{
+  "entities": {
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Private user account preferences and PII isolated from public collections.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "defaultPriority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "defaultCategory": { "type": "string", "maxLength": 40 },
+        "notificationsEnabled": { "type": "boolean" },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "defaultPriority", "defaultCategory", "notificationsEnabled", "theme", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "A user-owned productivity task with priority, deadline, recurrence, and subtasks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "status": { "type": "string", "enum": ["todo", "in_progress", "completed"] },
+        "category": { "type": "string", "maxLength": 40 },
+        "tags": { "type": "array", "description": "Up to 8 short tag strings." },
+        "deadline": { "type": "string", "maxLength": 40 },
+        "reminderAt": { "type": "string", "maxLength": 40 },
+        "estimatedMinutes": { "type": "number" },
+        "subtasks": { "type": "array", "description": "Up to 25 subtasks." },
+        "recurrence": { "type": "string", "enum": ["none", "daily", "weekly", "monthly", "custom"] },
+        "archived": { "type": "boolean" },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
+        "updatedAtMs": { "type": "number" }
+      },
+      "required": ["id", "ownerId", "title", "description", "priority", "status", "category", "tags", "estimatedMinutes", "subtasks", "recurrence", "archived", "updatedAtMs"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "User custom task category.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "maxLength": 7 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "ownerId", "name", "color", "createdAt"]
+    },
+    "FocusSession": {
+      "title": "FocusSession",
+      "description": "Completed focus or break timer log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "maxLength": 128 },
+        "taskTitle": { "type": "string", "maxLength": 160 },
+        "mode": { "type": "string", "enum": ["focus", "short_break", "long_break"] },
+        "durationMinutes": { "type": "number" },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "xpAwarded": { "type": "boolean" }
+      },
+      "required": ["id", "ownerId", "mode", "durationMinutes", "completedAt", "xpAwarded"]
+    },
+    "XPTransaction": {
+      "title": "XPTransaction",
+      "description": "Immutable append-only XP award record keyed deterministically to prevent duplicate awards.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amount": { "type": "number" },
+        "reason": { "type": "string", "enum": ["task_low", "task_medium", "task_high", "daily_plan_bonus", "focus_session", "streak_7_bonus"] },
+        "label": { "type": "string", "maxLength": 200 },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "ownerId", "amount", "reason", "label", "referenceId", "createdAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Opted-in public leaderboard summary containing no PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "usernameLower": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "xp": { "type": "number" },
+        "level": { "type": "number" },
+        "levelTitle": { "type": "string", "maxLength": 40 },
+        "completedCount": { "type": "number" },
+        "currentStreak": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "usernameLower", "photoURL", "xp", "level", "levelTitle", "completedCount", "currentStreak", "isPublic", "updatedAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend request between two authenticated TaskFlow users.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromName": { "type": "string", "maxLength": 60 },
+        "fromPhoto": { "type": "string", "maxLength": 500 },
+        "toUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toName": { "type": "string", "maxLength": 60 },
+        "toPhoto": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fromUid", "fromName", "fromPhoto", "toUid", "toName", "toPhoto", "status", "createdAt", "updatedAt"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Active symmetric friendship edge keyed by sorted pair UID.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberIds": { "type": "array", "description": "Exactly 2 sorted member UIDs." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "memberIds", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Strictly owner-only private user preferences and email."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Owner-only synced tasks subcollection."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Owner-only custom categories subcollection."
+    },
+    "/users/{userId}/focusSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/FocusSession" },
+      "description": "Owner-only focus session records."
+    },
+    "/users/{userId}/xpLedger/{txId}": {
+      "schema": { "$ref": "#/entities/XPTransaction" },
+      "description": "Owner-only immutable XP award transactions preventing duplicate rewards."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Opted-in public leaderboard summary with no PII."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend request workflow documents visible only to sender and recipient."
+    },
+    "/friendships/{friendshipId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Symmetric friendship edges visible only to the two members."
+    }
+  }
+}

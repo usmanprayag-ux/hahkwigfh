@@ -1,0 +1,314 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidFriendshipId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 260 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // Entity validation blueprints
+    function isValidPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'defaultPriority', 'defaultCategory', 'notificationsEnabled', 'theme', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'defaultPriority', 'defaultCategory', 'notificationsEnabled', 'theme', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.defaultPriority in ['low', 'medium', 'high']
+        && data.defaultCategory is string && data.defaultCategory.size() >= 1 && data.defaultCategory.size() <= 40
+        && data.notificationsEnabled is bool
+        && data.theme in ['light', 'dark']
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidTask(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'description', 'priority', 'status', 'category', 'tags', 'estimatedMinutes', 'subtasks', 'recurrence', 'archived', 'updatedAtMs'])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'description', 'priority', 'status', 'category',
+          'tags', 'deadline', 'reminderAt', 'reminderFired', 'estimatedMinutes',
+          'subtasks', 'recurrence', 'customIntervalDays', 'recurrenceSeriesId',
+          'recurringSpawnedFor', 'scheduledStart', 'archived', 'completedAt',
+          'createdAt', 'updatedAt', 'updatedAtMs', 'syncStatus'
+        ])
+        && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.description is string && data.description.size() <= 1500
+        && data.priority in ['low', 'medium', 'high']
+        && data.status in ['todo', 'in_progress', 'completed']
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.tags is list && data.tags.size() <= 8
+        && (data.tags.size() == 0 || data.tags[0] is string)
+        && isValidOptionalString(data, 'deadline', 40)
+        && isValidOptionalString(data, 'reminderAt', 40)
+        && isValidOptionalString(data, 'scheduledStart', 40)
+        && isValidOptionalString(data, 'completedAt', 40)
+        && isValidOptionalString(data, 'createdAt', 40)
+        && isValidOptionalString(data, 'updatedAt', 40)
+        && isValidOptionalString(data, 'recurrenceSeriesId', 128)
+        && isValidOptionalString(data, 'recurringSpawnedFor', 128)
+        && (!('reminderFired' in data) || data.reminderFired is bool)
+        && (!('syncStatus' in data) || data.syncStatus in ['synced', 'pending', 'error'])
+        && (!('customIntervalDays' in data) || data.customIntervalDays == null || (data.customIntervalDays is number && data.customIntervalDays >= 1 && data.customIntervalDays <= 365))
+        && data.estimatedMinutes is number && data.estimatedMinutes >= 5 && data.estimatedMinutes <= 480
+        && data.subtasks is list && data.subtasks.size() <= 25
+        && (data.subtasks.size() == 0 || data.subtasks[0] is map)
+        && data.recurrence in ['none', 'daily', 'weekly', 'monthly', 'custom']
+        && data.archived is bool
+        && data.updatedAtMs is number && data.updatedAtMs > 0;
+    }
+
+    function isValidCategory(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'color', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'color', 'isDefault', 'createdAt'])
+        && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 32
+        && data.color is string && data.color.size() == 7 && data.color.matches('^#[0-9a-fA-F]{6}$')
+        && (!('isDefault' in data) || data.isDefault is bool)
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidFocusSession(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'mode', 'durationMinutes', 'completedAt', 'xpAwarded'])
+        && data.keys().hasOnly(['id', 'ownerId', 'taskId', 'taskTitle', 'mode', 'durationMinutes', 'completedAt', 'xpAwarded'])
+        && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && isValidOptionalString(data, 'taskId', 128)
+        && isValidOptionalString(data, 'taskTitle', 160)
+        && data.mode in ['focus', 'short_break', 'long_break']
+        && data.durationMinutes is number && data.durationMinutes >= 1 && data.durationMinutes <= 180
+        && data.completedAt is string && data.completedAt.size() <= 40
+        && data.xpAwarded is bool;
+    }
+
+    function isValidXPTransaction(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'amount', 'reason', 'label', 'referenceId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'amount', 'reason', 'label', 'referenceId', 'createdAt'])
+        && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.amount is number && data.amount >= 1 && data.amount <= 100
+        && data.reason in ['task_low', 'task_medium', 'task_high', 'daily_plan_bonus', 'focus_session', 'streak_7_bonus']
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 200
+        && data.referenceId is string && data.referenceId.size() >= 1 && data.referenceId.size() <= 128
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.keys().hasAll(['uid', 'username', 'usernameLower', 'photoURL', 'xp', 'level', 'levelTitle', 'completedCount', 'currentStreak', 'isPublic', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'usernameLower', 'photoURL', 'xp', 'dailyXp', 'weeklyXp', 'monthlyXp', 'level', 'levelTitle', 'completedCount', 'currentStreak', 'isPublic', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 60
+        && data.usernameLower is string && data.usernameLower.size() >= 1 && data.usernameLower.size() <= 60
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.xp is number && data.xp >= 0 && data.xp <= 1000000
+        && (!('dailyXp' in data) || (data.dailyXp is number && data.dailyXp >= 0 && data.dailyXp <= 10000))
+        && (!('weeklyXp' in data) || (data.weeklyXp is number && data.weeklyXp >= 0 && data.weeklyXp <= 50000))
+        && (!('monthlyXp' in data) || (data.monthlyXp is number && data.monthlyXp >= 0 && data.monthlyXp <= 200000))
+        && data.level is number && data.level >= 1 && data.level <= 6
+        && data.levelTitle is string && data.levelTitle.size() >= 1 && data.levelTitle.size() <= 40
+        && data.completedCount is number && data.completedCount >= 0 && data.completedCount <= 100000
+        && data.currentStreak is number && data.currentStreak >= 0 && data.currentStreak <= 3650
+        && data.isPublic is bool
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidFriendRequest(data) {
+      return data.keys().hasAll(['id', 'fromUid', 'fromName', 'fromPhoto', 'toUid', 'toName', 'toPhoto', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'fromUid', 'fromName', 'fromPhoto', 'toUid', 'toName', 'toPhoto', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.fromUid) && isValidId(data.toUid)
+        && data.fromUid != data.toUid
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 60
+        && data.fromPhoto is string && data.fromPhoto.size() <= 500
+        && data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 60
+        && data.toPhoto is string && data.toPhoto.size() <= 500
+        && data.status in ['pending', 'accepted', 'rejected']
+        && data.createdAt is string && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40;
+    }
+
+    function isValidFriendship(data) {
+      return data.keys().hasAll(['id', 'memberIds', 'membersInfo', 'createdAt'])
+        && data.keys().hasOnly(['id', 'memberIds', 'membersInfo', 'createdAt'])
+        && isValidFriendshipId(data.id)
+        && data.memberIds is list && data.memberIds.size() == 2
+        && data.memberIds[0] is string && data.memberIds[1] is string
+        && data.memberIds[0] != data.memberIds[1]
+        && data.membersInfo is map
+        && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    // Health check document (read-only)
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+      allow list, write: if false;
+    }
+
+    // Private user namespace (strictly owner-isolated)
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /private/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if false;
+        allow create: if isVerified() && isOwner(userId) && isValidId(docId) && isValidPrivateInfo(incoming(), userId);
+        allow update: if isVerified() && isOwner(userId) && isValidId(docId)
+          && isValidPrivateInfo(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'defaultPriority', 'defaultCategory', 'notificationsEnabled', 'theme', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(taskId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified() && isOwner(userId) && isValidId(taskId)
+          && incoming().id == taskId
+          && isValidTask(incoming(), userId);
+        allow update: if isVerified() && isOwner(userId) && isValidId(taskId)
+          && isValidTask(incoming(), userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'priority', 'status', 'category', 'tags',
+            'deadline', 'reminderAt', 'reminderFired', 'estimatedMinutes',
+            'subtasks', 'recurrence', 'customIntervalDays', 'recurrenceSeriesId',
+            'recurringSpawnedFor', 'scheduledStart', 'archived', 'completedAt',
+            'createdAt', 'updatedAt', 'updatedAtMs', 'syncStatus'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(taskId);
+      }
+
+      match /categories/{categoryId} {
+        allow get: if isOwner(userId) && isValidId(categoryId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified() && isOwner(userId) && isValidId(categoryId)
+          && incoming().id == categoryId
+          && isValidCategory(incoming(), userId);
+        allow update: if isVerified() && isOwner(userId) && isValidId(categoryId)
+          && isValidCategory(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'isDefault']);
+        allow delete: if isOwner(userId) && isValidId(categoryId);
+      }
+
+      match /focusSessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified() && isOwner(userId) && isValidId(sessionId)
+          && incoming().id == sessionId
+          && isValidFocusSession(incoming(), userId);
+        // Focus logs are append-only historical records
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      match /xpLedger/{txId} {
+        allow get: if isOwner(userId) && isValidId(txId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        // Deterministic txId prevents duplicate XP claims
+        allow create: if isVerified() && isOwner(userId) && isValidId(txId)
+          && incoming().id == txId
+          && !exists(/databases/$(database)/documents/users/$(userId)/xpLedger/$(txId))
+          && isValidXPTransaction(incoming(), userId);
+        // Ledger entries are immutable
+        allow update, delete: if false;
+      }
+    }
+
+    // Opted-in public leaderboard summaries (no PII)
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (resource.data.isPublic == true || isOwner(userId));
+      allow list: if isSignedIn() && resource.data.isPublic == true;
+      allow create: if isVerified() && isOwner(userId) && isValidId(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().xp <= 500;
+      allow update: if isVerified() && isOwner(userId) && isValidId(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().uid == existing().uid
+        // Bounded step guard reduces tampering risk when Cloud Functions are unavailable
+        && incoming().xp >= existing().xp
+        && incoming().xp <= existing().xp + 250
+        && incoming().completedCount >= existing().completedCount
+        && incoming().completedCount <= existing().completedCount + 25
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'username', 'usernameLower', 'photoURL', 'xp', 'dailyXp', 'weeklyXp',
+          'monthlyXp', 'level', 'levelTitle', 'completedCount', 'currentStreak',
+          'isPublic', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // Friend requests (visible only to sender and recipient)
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId)
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(requestId)
+        && isValidFriendRequest(incoming())
+        && incoming().id == requestId
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending';
+      allow update: if isVerified() && isValidId(requestId)
+        && isValidFriendRequest(incoming())
+        && existing().status == 'pending'
+        && incoming().toUid == request.auth.uid
+        && incoming().fromUid == existing().fromUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().status in ['accepted', 'rejected']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(requestId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // Symmetric friendships (visible only to the two members)
+    match /friendships/{friendshipId} {
+      allow get: if isSignedIn() && isValidFriendshipId(friendshipId)
+        && request.auth.uid in resource.data.memberIds;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberIds;
+      allow create: if isVerified() && isValidFriendshipId(friendshipId)
+        && isValidFriendship(incoming())
+        && incoming().id == friendshipId
+        && request.auth.uid in incoming().memberIds;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidFriendshipId(friendshipId)
+        && request.auth.uid in existing().memberIds;
+    }
+  }
+}
