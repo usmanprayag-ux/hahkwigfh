@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { useTaskFlowStore } from '../store/useTaskFlowStore';
 import { Priority } from '../types';
-import { CATEGORY_COLOR_PALETTE, APP_ICON_URL } from '../constants';
+import { CATEGORY_COLOR_PALETTE } from '../constants';
+import { BrandMark } from '../components/BrandMark';
 import { validateImportPayload } from '../utils/taskUtils';
 import {
   getNotificationPermission,
@@ -44,10 +45,11 @@ export function SettingsView() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [syncingNow, setSyncingNow] = useState(false);
 
-  const notifPermission = getNotificationPermission();
+  const [notifPermission, setNotifPermission] = useState(getNotificationPermission());
 
   const handleEnableNotifications = async () => {
     const res = await requestNotificationPermission();
+    setNotifPermission(res);
     if (res === 'granted') {
       await updateSettings({ notificationsEnabled: true });
       sendLocalNotification('Eastud reminders enabled', 'You will receive alerts before task deadlines.');
@@ -75,7 +77,7 @@ export function SettingsView() {
     a.href = url;
     a.download = `eastud-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     pushToast({ type: 'success', message: 'Backup exported as JSON' });
   };
 
@@ -99,7 +101,14 @@ export function SettingsView() {
   };
 
   const handleManualSync = async () => {
-    if (!cloudUser || !isOnline) return;
+    if (!cloudUser) {
+      pushToast({ type: 'info', message: 'Sign in to sync your workspace.' });
+      return;
+    }
+    if (!isOnline) {
+      pushToast({ type: 'warning', message: 'You are offline — changes remain queued locally.' });
+      return;
+    }
     setSyncingNow(true);
     try {
       const res = await syncLocalQueueToCloud(cloudUser.uid);
@@ -108,6 +117,12 @@ export function SettingsView() {
       pushToast({
         type: res.failed > 0 ? 'warning' : 'success',
         message: `Synced ${res.synced} changes${res.failed > 0 ? ` (${res.failed} kept queued offline)` : ''}`,
+      });
+    } catch (err) {
+      pushToast({
+        type: 'error',
+        message: 'Cloud sync failed',
+        detail: err instanceof Error ? err.message : undefined,
       });
     } finally {
       setSyncingNow(false);
@@ -227,7 +242,7 @@ export function SettingsView() {
                 playAlarmChimeOnce(0.24);
                 pushToast({ type: 'info', message: 'Alarm chime test played' });
               }}
-              className="px-3.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-[#111113] dark:text-zinc-100 hover:border-[#111113] dark:border-zinc-300 cursor-pointer whitespace-nowrap"
+              className="px-3.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-[#111113] dark:text-zinc-100 hover:border-[#111113] dark:hover:border-zinc-400 cursor-pointer whitespace-nowrap"
             >
               Test alarm
             </button>
@@ -258,7 +273,7 @@ export function SettingsView() {
               }}
               className="sr-only peer"
             />
-            <div className="w-10 h-6 bg-zinc-200 dark:bg-zinc-700 rounded-full peer-checked:bg-[#18181B] dark:bg-zinc-200 transition-colors after:content-[''] after:absolute after:top-1 after:left-1 after:bg-white after:rounded-full after:w-4 after:h-4 after:transition-transform peer-checked:after:tranzinc-x-4" />
+            <div className="w-10 h-6 bg-zinc-300 dark:bg-zinc-700 rounded-full peer-checked:bg-[#111113] dark:peer-checked:bg-white transition-colors after:content-[''] after:absolute after:top-1 after:left-1 after:bg-white dark:peer-checked:after:bg-[#111113] after:rounded-full after:w-4 after:h-4 after:transition-transform peer-checked:after:translate-x-4" />
           </label>
         </div>
       </section>
@@ -396,12 +411,7 @@ export function SettingsView() {
 
       {/* About */}
       <section className="glass-card rounded-2xl p-6 flex items-start gap-4">
-        <img
-          src={APP_ICON_URL}
-          alt="Eastud icon"
-          referrerPolicy="no-referrer"
-          className="w-12 h-12 rounded-xl object-cover shrink-0"
-        />
+        <BrandMark className="w-12 h-12" />
         <div>
           <h2 className="font-display text-base font-bold text-[#111113] dark:text-zinc-100">
             Eastud
@@ -410,7 +420,7 @@ export function SettingsView() {
             Version 1.0.0 · Plan Smart. Work Better. Achieve More.
           </p>
           <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-2">
-            Developed for the Suloro Development Team Technical Assignment. Built offline-first with Dexie.js, Zustand, React, Tailwind CSS, Recharts, Framer Motion, Firebase, Gemini AI, and Capacitor Android configuration.
+            Developed for the Suloro Development Team Technical Assignment. Built offline-first with Dexie.js, Zustand, React, Tailwind CSS, Recharts, Framer Motion, Firebase, Eastud server-side coaching, and Capacitor Android configuration.
           </p>
         </div>
       </section>

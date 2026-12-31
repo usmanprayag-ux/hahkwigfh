@@ -282,7 +282,7 @@ export function FocusShieldView() {
     a.href = url;
     a.download = 'eastud-focus-shield-policy.json';
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     pushToast({ type: 'success', message: 'Focus Shield policy exported' });
   };
 
@@ -334,7 +334,7 @@ export function FocusShieldView() {
       a.href = url;
       a.download = filename;
       a.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
 
     downloadFile('manifest.json', manifest);

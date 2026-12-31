@@ -44,9 +44,9 @@ export function AnalyticsView() {
 
   const heatColor = (lvl: number) => {
     if (isDark) {
-      return ['bg-zinc-800/80', 'bg-zinc-950', 'bg-zinc-800', 'bg-[#18181B] dark:bg-zinc-200', 'bg-[#52525B]'][lvl];
+      return ['bg-zinc-800/80', 'bg-zinc-700/70', 'bg-zinc-500', 'bg-zinc-300', 'bg-white'][lvl];
     }
-    return ['bg-zinc-100', 'bg-zinc-100', 'bg-zinc-300', 'bg-[#18181B] dark:bg-zinc-200', 'bg-[#09090B]'][lvl];
+    return ['bg-zinc-100', 'bg-zinc-200', 'bg-zinc-400', 'bg-[#18181B]', 'bg-[#09090B]'][lvl];
   };
 
   return (

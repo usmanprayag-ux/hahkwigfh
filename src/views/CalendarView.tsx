@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   addDays,
   addMonths,
@@ -20,6 +21,7 @@ import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useTaskFlowStore } from '../store/useTaskFlowStore';
 import { isTaskOverdue } from '../utils/taskUtils';
 import { TaskRow } from '../components/TaskRow';
+import { EASE_OUT, SPRING_SNAPPY } from '../utils/motion';
 
 type CalendarMode = 'month' | 'week' | 'day';
 
@@ -92,7 +94,7 @@ export function CalendarView() {
       ? format(cursorDate, 'MMMM yyyy')
       : viewMode === 'week'
       ? `${format(weekDays[0], 'MMM d')} – ${format(weekDays[6], 'MMM d, yyyy')}`
-      : format(cursorDate, 'EEEE, MMMM d, yyyy');
+      : format(selectedDate, 'EEEE, MMMM d, yyyy');
 
   return (
     <div className="space-y-5">
@@ -108,20 +110,33 @@ export function CalendarView() {
 
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-[#141416] border border-zinc-200 dark:border-zinc-800 rounded-lg">
-            {(['day', 'week', 'month'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setViewMode(m)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md capitalize cursor-pointer ${
-                  viewMode === m
-                    ? 'bg-white dark:bg-[#27272A] text-[#111113] dark:text-zinc-100 shadow-sm'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-[#111113] dark:hover:text-zinc-200'
-                }`}
-              >
-                {m}
-              </button>
-            ))}
+            {(['day', 'week', 'month'] as const).map((m) => {
+              const active = viewMode === m;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => {
+                    setViewMode(m);
+                    if (m === 'day') setCursorDate(selectedDate);
+                  }}
+                  className={`relative px-3 py-1.5 text-xs font-medium rounded-md capitalize cursor-pointer transition-colors ${
+                    active
+                      ? 'text-[#111113] dark:text-zinc-100'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-[#111113] dark:hover:text-zinc-200'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="calendarModeIndicator"
+                      transition={SPRING_SNAPPY}
+                      className="absolute inset-0 rounded-md bg-white dark:bg-[#27272A] shadow-sm"
+                    />
+                  )}
+                  <span className="relative z-10">{m}</span>
+                </button>
+              );
+            })}
           </div>
 
           <button
@@ -168,6 +183,14 @@ export function CalendarView() {
             </div>
           </div>
 
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={`${viewMode}_${format(viewMode === 'day' ? selectedDate : cursorDate, 'yyyy-MM-dd')}`}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: EASE_OUT }}
+            >
           {viewMode === 'month' && (
             <>
               <div className="grid grid-cols-7 border-b border-zinc-100 dark:border-zinc-800">
@@ -290,11 +313,11 @@ export function CalendarView() {
               {selectedDayTasks.length === 0 ? (
                 <div className="py-12 text-center">
                   <p className="text-sm font-medium text-[#111113] dark:text-zinc-100">
-                    Nothing scheduled for {format(cursorDate, 'MMMM d')}
+                    Nothing scheduled for {format(selectedDate, 'MMMM d')}
                   </p>
                   <button
                     type="button"
-                    onClick={() => openTaskModal(null, cursorDate.toISOString())}
+                    onClick={() => openTaskModal(null, selectedDate.toISOString())}
                     className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#111113] dark:bg-white text-white dark:text-[#111113] text-xs font-medium cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -306,6 +329,8 @@ export function CalendarView() {
               )}
             </div>
           )}
+            </motion.div>
+          </AnimatePresence>
         </div>
 
         {/* Selected day panel */}
@@ -321,7 +346,7 @@ export function CalendarView() {
               type="button"
               onClick={() => openTaskModal(null, selectedDate.toISOString())}
               aria-label="Add task for selected date"
-              className="p-2 rounded-lg bg-zinc-900/[0.06] dark:bg-white/[0.08] text-[#111113] dark:text-zinc-100 hover:bg-zinc-900/[0.1] dark:bg-white/[0.14] cursor-pointer"
+              className="p-2 rounded-lg bg-zinc-900/[0.06] dark:bg-white/[0.08] text-[#111113] dark:text-zinc-100 hover:bg-zinc-900/[0.1] dark:hover:bg-white/[0.14] cursor-pointer"
             >
               <Plus className="w-4 h-4" />
             </button>

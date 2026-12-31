@@ -25,16 +25,16 @@ function getGeminiClient(): GoogleGenAI | null {
 
 function handleAiError(res: express.Response, error: unknown, fallbackMsg: string) {
   const msg = error instanceof Error ? error.message : String(error);
-  console.error('[Eastud AI Error]', msg);
+  console.error('[Eastud Error]', msg);
   if (msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED') || msg.includes('403')) {
     res.status(403).json({
-      error: 'Gemini API key appears invalid or lacks permission. Please verify it in Settings > Secrets.',
+      error: 'The API key appears invalid or lacks permission. Please verify it in Settings > Secrets.',
     });
     return;
   }
   if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('429')) {
     res.status(429).json({
-      error: 'Gemini rate limit or quota reached. Please wait a moment and try again.',
+      error: 'Eastud is receiving too many requests right now. Wait a moment and try again.',
     });
     return;
   }
@@ -49,12 +49,91 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+// 0. Interactive Eastud Coach & Study/Work Chat
+app.post('/api/ai/chat', async (req, res) => {
+  const ai = getGeminiClient();
+  if (!ai) {
+    res.status(503).json({
+      error: 'Eastud Assistant is not configured yet. Add GEMINI_API_KEY in Settings > Secrets.',
+    });
+    return;
+  }
+
+  const rawMessages = Array.isArray(req.body?.messages) ? req.body.messages.slice(-14) : [];
+  const messages: Array<{ role: 'user' | 'assistant'; content: string }> = rawMessages
+    .filter(
+      (m: unknown): m is { role: 'user' | 'assistant'; content: string } =>
+        Boolean(m) &&
+        typeof m === 'object' &&
+        ((m as { role?: unknown }).role === 'user' || (m as { role?: unknown }).role === 'assistant') &&
+        typeof (m as { content?: unknown }).content === 'string' &&
+        (m as { content: string }).content.trim().length > 0
+    )
+    .map((m: { role: 'user' | 'assistant'; content: string }) => ({
+      role: m.role,
+      content: m.content.trim().slice(0, 2000),
+    }));
+
+  if (messages.length === 0 || messages[messages.length - 1].role !== 'user') {
+    res.status(400).json({ error: 'Send a message to start chatting with Eastud.' });
+    return;
+  }
+
+  const tasks = Array.isArray(req.body?.tasks) ? req.body.tasks.slice(0, 25) : [];
+  const stats = req.body?.stats && typeof req.body.stats === 'object' ? req.body.stats : {};
+  const todayIso = typeof req.body?.todayIso === 'string' ? req.body.todayIso : new Date().toISOString();
+
+  const workspaceContext = JSON.stringify({
+    now: todayIso,
+    stats,
+    openTasks: tasks,
+  });
+
+  try {
+    const inputBlocks = messages.map((m: { role: 'user' | 'assistant'; content: string }) =>
+      m.role === 'user'
+        ? { type: 'user_input' as const, content: [{ type: 'text' as const, text: m.content }] }
+        : { type: 'model_output' as const, content: [{ type: 'text' as const, text: m.content }] }
+    );
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      store: false,
+      system_instruction: `You are Eastud — a sharp, energizing, practical study and execution coach built right inside the user's productivity workspace.
+
+Personality & Style:
+- Direct, human, smart, motivating without fake hype or corporate fluff.
+- Short punchy paragraphs and clean bullet lists (never giant walls of text).
+- Use **bold** sparingly for the single most important takeaway or task title.
+- Always give concrete next moves (exact time blocks, 2-minute starting steps, study techniques like active recall or Feynman, or specific task sequencing).
+- Never invent task names, stats, or deadlines — only reference what is in the live workspace snapshot below. If the user has no open tasks, help them design a clear starting plan right away.
+- Never call yourself "Eastud AI", "Gemini", or an "AI language model". Simply speak as Eastud.
+- Keep replies under ~170 words unless the user explicitly asks for a detailed breakdown or full study guide.
+
+Live Workspace Snapshot:
+${workspaceContext}`,
+      input: inputBlocks,
+      generation_config: { thinking_level: 'low' },
+    });
+
+    const reply = interaction.output_text?.trim();
+    if (!reply) {
+      res.status(502).json({ error: 'Eastud returned an empty reply. Try asking again.' });
+      return;
+    }
+
+    res.json({ reply });
+  } catch (error) {
+    handleAiError(res, error, 'Could not get a reply from Eastud.');
+  }
+});
+
 // 1. Extract structured tasks from natural language
 app.post('/api/ai/extract-tasks', async (req, res) => {
   const ai = getGeminiClient();
   if (!ai) {
     res.status(503).json({
-      error: 'Gemini AI is not configured yet. Add GEMINI_API_KEY in Settings > Secrets to enable Eastud AI.',
+      error: 'Eastud Assistant is not configured yet. Add GEMINI_API_KEY in Settings > Secrets.',
     });
     return;
   }
@@ -66,7 +145,7 @@ app.post('/api/ai/extract-tasks', async (req, res) => {
   const todayIso = typeof req.body?.todayIso === 'string' ? req.body.todayIso : new Date().toISOString();
 
   if (!prompt) {
-    res.status(400).json({ error: 'Please describe the tasks you want Eastud AI to organize.' });
+    res.status(400).json({ error: 'Describe the tasks you want Eastud to organize.' });
     return;
   }
 
@@ -74,19 +153,19 @@ app.post('/api/ai/extract-tasks', async (req, res) => {
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
       store: false,
-      system_instruction: `You are Eastud AI, an executive productivity planner.
+      system_instruction: `You are Eastud, a sharp execution and study planner.
 Current date/time: ${todayIso}.
 Available categories: ${categories.join(', ')}.
-Extract individual actionable tasks from the user's message.
+Turn messy brain dumps into crisp, ready-to-execute tasks.
 Rules:
-- Keep titles concise and action-oriented (under 80 chars).
-- Write helpful 1-sentence descriptions.
-- Choose priority strictly from low, medium, high.
+- Keep titles punchy, verb-first, and under 70 chars.
+- Write a crisp, practical 1-sentence description explaining the concrete deliverable or outcome.
+- Choose priority strictly from low, medium, high based on urgency and impact.
 - Choose category from the available list (default "Other").
-- Only provide suggestedDeadline (ISO 8601 string) when the prompt gives enough clue (e.g., "tomorrow", "Friday", "today"), otherwise return an empty string "".
+- Only provide suggestedDeadline (ISO 8601 string) when the prompt gives a time clue (e.g., "tomorrow", "Friday", "tonight", "today"), otherwise return "".
 - Estimate realistic duration in minutes (15 to 240).
-- Provide 0 to 4 concrete subtasks per task.
-- Provide 0 to 3 short lowercase tags per task.`,
+- Provide 2 to 4 concrete, actionable subtasks that remove starting friction.
+- Provide 1 to 3 short lowercase tags.`,
       input: prompt,
       generation_config: { thinking_level: 'low' },
       response_format: {
@@ -95,7 +174,7 @@ Rules:
         schema: {
           type: 'object',
           properties: {
-            summary: { type: 'string', description: 'Short friendly summary of extracted tasks.' },
+            summary: { type: 'string', description: 'Crisp 1-sentence summary of the plan.' },
             tasks: {
               type: 'array',
               items: {
@@ -130,13 +209,13 @@ Rules:
 
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
-      res.status(502).json({ error: 'Empty response received from Gemini AI.' });
+      res.status(502).json({ error: 'Empty response received from Eastud.' });
       return;
     }
     const parsed = JSON.parse(rawText);
     res.json(parsed);
   } catch (error) {
-    handleAiError(res, error, 'Could not extract tasks with Gemini AI.');
+    handleAiError(res, error, 'Could not extract tasks with Eastud.');
   }
 });
 
@@ -145,7 +224,7 @@ app.post('/api/ai/smart-plan', async (req, res) => {
   const ai = getGeminiClient();
   if (!ai) {
     res.status(503).json({
-      error: 'Gemini AI is not configured yet. Add GEMINI_API_KEY in Settings > Secrets to enable the Smart Daily Planner.',
+      error: 'Eastud Assistant is not configured yet. Add GEMINI_API_KEY in Settings > Secrets.',
     });
     return;
   }
@@ -155,7 +234,7 @@ app.post('/api/ai/smart-plan', async (req, res) => {
   const availableHours = Math.max(1, Math.min(14, Number(req.body?.availableHours) || 6));
 
   if (tasks.length === 0) {
-    res.status(400).json({ error: 'Add at least one pending task before generating a daily plan.' });
+    res.status(400).json({ error: 'Add at least one pending task before building a daily plan.' });
     return;
   }
 
@@ -163,9 +242,9 @@ app.post('/api/ai/smart-plan', async (req, res) => {
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
       store: false,
-      system_instruction: `You are Eastud AI's Smart Daily Planner.
-Build a realistic, non-overlapping daily schedule starting at ${startTime} within ${availableHours} available hours.
-Prioritize high-priority and overdue/soon-due tasks early when focus is highest, leave short 10-minute buffers between heavy blocks, and never invent task IDs — strictly use the provided task id values.`,
+      system_instruction: `You are Eastud's daily schedule architect.
+Build a tight, realistic, non-overlapping schedule starting at ${startTime} within ${availableHours} available hours.
+Front-load high-priority and urgent tasks when mental energy peaks, put 10-minute recovery buffers between demanding blocks, write crisp 1-line reasons explaining why each block sits there, and strictly use the provided task id values (never invent IDs).`,
       input: JSON.stringify({
         availableHours,
         startTime,
@@ -185,7 +264,7 @@ Prioritize high-priority and overdue/soon-due tasks early when focus is highest,
         schema: {
           type: 'object',
           properties: {
-            note: { type: 'string', description: 'Brief explanation of the scheduling strategy.' },
+            note: { type: 'string', description: 'Short punchy explanation of the schedule order.' },
             blocks: {
               type: 'array',
               items: {
@@ -218,7 +297,7 @@ Prioritize high-priority and overdue/soon-due tasks early when focus is highest,
 
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
-      res.status(502).json({ error: 'Empty plan returned from Gemini AI.' });
+      res.status(502).json({ error: 'Empty plan returned from Eastud.' });
       return;
     }
     res.json(JSON.parse(rawText));
@@ -232,7 +311,7 @@ app.post('/api/ai/insights', async (req, res) => {
   const ai = getGeminiClient();
   if (!ai) {
     res.status(503).json({
-      error: 'Gemini AI is not configured yet. Add GEMINI_API_KEY in Settings > Secrets.',
+      error: 'Eastud Assistant is not configured yet. Add GEMINI_API_KEY in Settings > Secrets.',
     });
     return;
   }
@@ -244,8 +323,13 @@ app.post('/api/ai/insights', async (req, res) => {
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
       store: false,
-      system_instruction: `You are Eastud AI, providing calm, concise, data-grounded productivity coaching.
-Do not invent numbers — strictly cite the provided stats and task list.`,
+      system_instruction: `You are Eastud, giving razor-sharp, honest, practical productivity coaching based ONLY on the user's real tasks and stats.
+Never invent numbers, fake praise, or use generic filler.
+- recommendedTaskId must be the exact id string from the provided task list for the best task to start right now (or "" if no pending task exists).
+- pendingSummary: 1-2 crisp sentences summing up the real workload and bottlenecks.
+- recommendedReason: why starting this exact task first unlocks momentum.
+- weeklyReflection: candid read on completion rate, streak, and focus hours.
+- actionTips: 3 short, specific moves the user can execute today.`,
       input: JSON.stringify({ stats, tasks }),
       generation_config: { thinking_level: 'low' },
       response_format: {
@@ -255,6 +339,7 @@ Do not invent numbers — strictly cite the provided stats and task list.`,
           type: 'object',
           properties: {
             pendingSummary: { type: 'string' },
+            recommendedTaskId: { type: 'string' },
             recommendedNextTask: { type: 'string' },
             recommendedReason: { type: 'string' },
             weeklyReflection: { type: 'string' },
@@ -262,6 +347,7 @@ Do not invent numbers — strictly cite the provided stats and task list.`,
           },
           required: [
             'pendingSummary',
+            'recommendedTaskId',
             'recommendedNextTask',
             'recommendedReason',
             'weeklyReflection',
@@ -273,12 +359,12 @@ Do not invent numbers — strictly cite the provided stats and task list.`,
 
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
-      res.status(502).json({ error: 'Empty insights returned from Gemini AI.' });
+      res.status(502).json({ error: 'Empty review returned from Eastud.' });
       return;
     }
     res.json(JSON.parse(rawText));
   } catch (error) {
-    handleAiError(res, error, 'Could not generate productivity insights.');
+    handleAiError(res, error, 'Could not generate productivity review.');
   }
 });
 

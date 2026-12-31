@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { BellRing, Check, Clock, X } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { useTaskFlowStore } from '../store/useTaskFlowStore';
+import { SPRING_MODAL } from '../utils/motion';
 
 export function AlarmModal() {
   const activeAlarmTask = useTaskFlowStore((s) => s.activeAlarmTask);
@@ -42,21 +43,27 @@ export function AlarmModal() {
           />
 
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 12 }}
+            initial={{ opacity: 0, scale: 0.92, y: 14 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 w-full max-w-md rounded-3xl glass-panel border border-zinc-300 dark:border-zinc-700 dark:border-zinc-400/30 shadow-2xl p-6 overflow-hidden"
+            exit={{ opacity: 0, scale: 0.95, y: 8 }}
+            transition={SPRING_MODAL}
+            className="relative z-10 w-full max-w-md rounded-3xl glass-panel border border-zinc-300 dark:border-zinc-700 shadow-2xl p-6 overflow-hidden"
           >
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-3">
-                <motion.div
-                  animate={{ rotate: [0, -14, 14, -10, 10, 0] }}
-                  transition={{ duration: 0.7, repeat: Infinity, repeatDelay: 0.9 }}
-                  className="w-11 h-11 rounded-2xl bg-[#111113] dark:bg-white text-white dark:text-[#111113] flex items-center justify-center shadow-lg shadow-zinc-500/30 shrink-0"
-                >
-                  <BellRing className="w-5 h-5" />
-                </motion.div>
+                <div className="relative shrink-0">
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-2xl border-2 border-[#111113]/50 dark:border-white/50 alarm-ripple"
+                  />
+                  <motion.div
+                    animate={{ rotate: [0, -14, 14, -10, 10, 0] }}
+                    transition={{ duration: 0.7, repeat: Infinity, repeatDelay: 0.9 }}
+                    className="relative w-11 h-11 rounded-2xl bg-[#111113] dark:bg-white text-white dark:text-[#111113] flex items-center justify-center shadow-lg shadow-zinc-500/30"
+                  >
+                    <BellRing className="w-5 h-5" />
+                  </motion.div>
+                </div>
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-[#111113] dark:text-zinc-200">
                     Task Reminder Alarm
@@ -100,14 +107,14 @@ export function AlarmModal() {
               <button
                 type="button"
                 onClick={() => snoozeAlarm(5)}
-                className="px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white/80 dark:bg-zinc-900/60 text-xs font-semibold text-[#111113] dark:text-zinc-100 hover:border-[#111113] dark:border-zinc-300 cursor-pointer transition-colors"
+                className="px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white/80 dark:bg-zinc-900/60 text-xs font-semibold text-[#111113] dark:text-zinc-100 hover:border-[#111113] dark:hover:border-zinc-400 cursor-pointer transition-colors"
               >
                 Snooze 5 min
               </button>
               <button
                 type="button"
                 onClick={() => snoozeAlarm(15)}
-                className="px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white/80 dark:bg-zinc-900/60 text-xs font-semibold text-[#111113] dark:text-zinc-100 hover:border-[#111113] dark:border-zinc-300 cursor-pointer transition-colors"
+                className="px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white/80 dark:bg-zinc-900/60 text-xs font-semibold text-[#111113] dark:text-zinc-100 hover:border-[#111113] dark:hover:border-zinc-400 cursor-pointer transition-colors"
               >
                 Snooze 15 min
               </button>

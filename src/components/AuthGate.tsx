@@ -1,17 +1,23 @@
-import { useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
+  CalendarClock,
   Check,
   CheckCircle2,
   Layers,
   Loader2,
   Lock,
   ShieldCheck,
-  Sparkles,
   Timer,
 } from 'lucide-react';
-import { APP_ICON_URL } from '../constants';
-import { signInWithGoogle } from '../firebase/cloudService';
+import { BrandMark } from './BrandMark';
+import {
+  signInWithGooglePopup,
+  signInWithGoogleRedirect,
+} from '../firebase/cloudService';
+import { useTaskFlowStore } from '../store/useTaskFlowStore';
+import { EASE_OUT, revealInView } from '../utils/motion';
 
 const ORB_VIDEO_URL =
   'https://d2ol7oe51mr4n9.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/340d6a13-c9be-4be4-927a-387cb0cf106d.mp4';
@@ -40,7 +46,7 @@ const FEATURE_CARDS = [
     desc: 'Stay on track with drift-resistant sessions, ringing task reminder alarms with snooze, and clear daily analytics.',
   },
   {
-    icon: Sparkles,
+    icon: CalendarClock,
     title: 'Smart Daily Planner',
     desc: 'Turn plain notes into structured subtasks and balanced daily time blocks processed securely on the server.',
   },
@@ -94,26 +100,146 @@ const PRICING_TIERS = [
 ];
 
 export function AuthGate() {
+  const setCloudUser = useTaskFlowStore((s) => s.setCloudUser);
+  const pushToast = useTaskFlowStore((s) => s.pushToast);
+
   const [loading, setLoading] = useState(false);
+  const [slowPopup, setSlowPopup] = useState(false);
+  const [showRedirectOption, setShowRedirectOption] = useState(false);
   const [error, setError] = useState('');
+  const attemptRef = useRef(0);
+
+  useEffect(() => {
+    if (!loading) {
+      setSlowPopup(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setSlowPopup(true);
+      setShowRedirectOption(true);
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
+
+  const formatAuthError = (err: unknown): { message: string; suggestRedirect: boolean } => {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    const msg = err instanceof Error ? err.message : String(err || '');
+    const combined = `${code} ${msg}`;
+
+    if (
+      combined.includes('popup-blocked') ||
+      combined.includes('operation-not-supported-in-this-environment')
+    ) {
+      return {
+        message: 'Your browser blocked the sign-in popup. Allow popups or use Redirect Sign-In below.',
+        suggestRedirect: true,
+      };
+    }
+    if (
+      combined.includes('popup-closed-by-user') ||
+      combined.includes('cancelled-popup-request')
+    ) {
+      return {
+        message: 'Sign-in window was closed before finishing. Try again or use Redirect Sign-In.',
+        suggestRedirect: true,
+      };
+    }
+    if (combined.includes('unauthorized-domain')) {
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+      return {
+        message: `Sign-in isn't authorized for ${host}. Open the app from its main URL or add this domain in Firebase Auth.`,
+        suggestRedirect: false,
+      };
+    }
+    if (combined.includes('network-request-failed')) {
+      return {
+        message: 'Network error while connecting to Google. Check your connection and try again.',
+        suggestRedirect: false,
+      };
+    }
+    if (combined.includes('operation-not-allowed')) {
+      return {
+        message: 'Google Sign-In is disabled in this Firebase project. Enable Google under Firebase Authentication.',
+        suggestRedirect: false,
+      };
+    }
+    return {
+      message: code
+        ? `Unable to sign in right now (${code}). Please try again or use Redirect Sign-In.`
+        : 'Unable to sign in right now. Please try again or use Redirect Sign-In.',
+      suggestRedirect: true,
+    };
+  };
 
   const handleContinueWithGoogle = async () => {
+    const attemptId = ++attemptRef.current;
+    // Start popup synchronously inside the click stack frame so browsers preserve user activation
+    let popupPromise: ReturnType<typeof signInWithGooglePopup>;
+    try {
+      popupPromise = signInWithGooglePopup();
+    } catch (err) {
+      console.error('Google sign-in launch error:', err);
+      const parsed = formatAuthError(err);
+      setError(parsed.message);
+      setShowRedirectOption(parsed.suggestRedirect);
+      pushToast({ type: 'error', message: 'Sign-in failed', detail: parsed.message });
+      return;
+    }
+
+    setError('');
+    setSlowPopup(false);
+    setLoading(true);
+
+    try {
+      const result = await popupPromise;
+      if (attemptId !== attemptRef.current) return;
+      const user = result.user;
+      if (user) {
+        setCloudUser(
+          {
+            uid: user.uid,
+            displayName: user.displayName || 'Eastud User',
+            email: user.email || '',
+            photoURL: user.photoURL || '',
+          },
+          true
+        );
+      }
+    } catch (err) {
+      if (attemptId !== attemptRef.current) return;
+      console.error('Google sign-in error:', err);
+      const parsed = formatAuthError(err);
+      setError(parsed.message);
+      setShowRedirectOption(parsed.suggestRedirect);
+      pushToast({ type: 'error', message: 'Sign-in failed', detail: parsed.message });
+    } finally {
+      if (attemptId === attemptRef.current) {
+        setLoading(false);
+      }
+    }
+  };
+
+  const handleRedirectSignIn = async () => {
     setError('');
     setLoading(true);
     try {
-      await signInWithGoogle();
+      await signInWithGoogleRedirect();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('popup-closed-by-user') || msg.includes('cancelled-popup-request')) {
-        setError('Sign-in was cancelled. Please create or sign in to your account to continue.');
-      } else if (msg.includes('popup-blocked')) {
-        setError('Your browser blocked the sign-in popup. Please allow popups and try again.');
-      } else {
-        setError('Unable to sign in right now. Please check your connection and try again.');
-      }
-    } finally {
+      console.error('Google redirect launch error:', err);
+      const parsed = formatAuthError(err);
+      setError(parsed.message);
+      pushToast({ type: 'error', message: 'Redirect sign-in failed', detail: parsed.message });
       setLoading(false);
     }
+  };
+
+  const handleCancelLoading = () => {
+    attemptRef.current += 1;
+    setLoading(false);
+    setSlowPopup(false);
   };
 
   const handleNavClick = (e: MouseEvent<HTMLAnchorElement>, href: string) => {
@@ -130,15 +256,8 @@ export function AuthGate() {
       id="home"
       className="min-h-screen w-full bg-white text-[#111113] font-inter antialiased overflow-x-clip relative selection:bg-zinc-900 selection:text-white"
     >
-      {/* Subtle monochrome top wash — zero blue or purple tint */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[700px] z-0"
-        style={{
-          background:
-            'radial-gradient(620px 420px at 10% -4%, rgba(0,0,0,0.045) 0%, rgba(0,0,0,0) 70%)',
-        }}
-      />
+      {/* Fixed monochrome studio lighting behind glass — zero blue or purple tint */}
+      <div aria-hidden="true" className="eastud-light-backdrop" />
 
       {/* Sticky Centered Liquid Glass Navbar */}
       <div className="sticky top-[24px] z-40 px-4 flex justify-center pointer-events-none">
@@ -151,12 +270,7 @@ export function AuthGate() {
             onClick={(e) => handleNavClick(e, '#home')}
             className="flex items-center gap-2.5 shrink-0 whitespace-nowrap"
           >
-            <img
-              src={APP_ICON_URL}
-              alt="Eastud logo"
-              referrerPolicy="no-referrer"
-              className="w-7 h-7 rounded-[8px] object-cover"
-            />
+            <BrandMark className="w-7 h-7" />
             <span className="font-fustat font-bold text-[19px] tracking-[-0.03em] text-[#111113]">
               Eastud
             </span>
@@ -179,14 +293,14 @@ export function AuthGate() {
             type="button"
             onClick={handleContinueWithGoogle}
             disabled={loading}
-            className="bg-[#111113] hover:bg-zinc-800 active:scale-[0.98] disabled:opacity-65 rounded-[12px] px-4 py-2 flex items-center gap-2 text-[14px] font-medium text-white whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            className="group bg-[#111113] hover:bg-zinc-800 active:scale-[0.98] disabled:opacity-65 rounded-[12px] px-4 py-2 flex items-center gap-2 text-[14px] font-medium text-white whitespace-nowrap shrink-0 cursor-pointer transition-all"
           >
             {loading ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <>
                 <span>SignUp</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ArrowRight className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
               </>
             )}
           </button>
@@ -199,29 +313,44 @@ export function AuthGate() {
         <section className="pt-12 sm:pt-16 lg:pt-12 pb-14 sm:pb-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center min-h-[calc(100vh-130px)]">
           {/* Hero Left */}
           <div className="lg:col-span-6 relative z-10">
-            <h1 className="font-fustat font-bold text-[44px] sm:text-[60px] lg:text-[75px] leading-[1.05] tracking-[-2px] text-[#111113] text-balance">
+            <motion.h1
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, ease: EASE_OUT }}
+              className="font-fustat font-bold text-[44px] sm:text-[60px] lg:text-[75px] leading-[1.05] tracking-[-2px] text-[#111113] text-balance"
+            >
               Work smarter,
               <br />
               achieve faster
-            </h1>
+            </motion.h1>
 
-            <p className="mt-6 font-inter font-normal text-[17px] sm:text-[18px] leading-[1.55] tracking-[-0.4px] lg:tracking-[-0.8px] text-zinc-600 max-w-[520px]">
+            <motion.p
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.38, delay: 0.08, ease: EASE_OUT }}
+              className="mt-6 font-inter font-normal text-[17px] sm:text-[18px] leading-[1.55] tracking-[-0.4px] lg:tracking-[-0.8px] text-zinc-600 max-w-[520px]"
+            >
               Effortlessly manage your projects, block distracting apps, keep YouTube focused on your study tasks, and hit every deadline with precision alarms.
-            </p>
+            </motion.p>
 
-            <div className="mt-9 flex flex-col sm:flex-row sm:items-center gap-4">
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.36, delay: 0.16, ease: EASE_OUT }}
+              className="mt-9 flex flex-col sm:flex-row sm:items-center gap-4"
+            >
               <button
                 type="button"
                 onClick={handleContinueWithGoogle}
                 disabled={loading}
-                className="liquid-glass-cta rounded-[16px] pl-6 pr-2.5 py-2.5 inline-flex items-center justify-center gap-4 text-white font-inter font-medium text-[16px] tracking-[-0.01em] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-70 w-fit"
+                className="group liquid-glass-cta rounded-[16px] pl-6 pr-2.5 py-2.5 inline-flex items-center justify-center gap-4 text-white font-inter font-medium text-[16px] tracking-[-0.01em] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-70 w-fit"
               >
                 <span>{loading ? 'Connecting account…' : 'Get Started Now'}</span>
-                <span className="w-10 h-10 rounded-full bg-white text-[#111113] flex items-center justify-center shrink-0">
+                <span className="w-10 h-10 rounded-full bg-white text-[#111113] flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
                   {loading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
-                    <ArrowRight className="w-4 h-4" />
+                    <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                   )}
                 </span>
               </button>
@@ -230,14 +359,42 @@ export function AuthGate() {
                 <Lock className="w-3.5 h-3.5 text-zinc-700" />
                 Google account required
               </span>
-            </div>
+            </motion.div>
 
-            {error && (
+            {(error || slowPopup || showRedirectOption) && (
               <div
                 role="alert"
-                className="mt-5 max-w-md px-4 py-3 rounded-[12px] bg-red-50 border border-red-200 text-[13px] text-red-700"
+                className={`mt-5 max-w-md px-4 py-3 rounded-[12px] border text-[13px] space-y-2.5 ${
+                  error
+                    ? 'bg-red-50 border-red-200 text-red-700'
+                    : 'bg-zinc-50 border-zinc-200 text-zinc-700'
+                }`}
               >
-                {error}
+                {error ? (
+                  <p>{error}</p>
+                ) : (
+                  <p>
+                    Sign-in popup didn&apos;t open? Some browsers or embedded previews block popups.
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleRedirectSignIn}
+                    className="px-3 py-1.5 rounded-lg bg-[#111113] text-white text-[12px] font-medium hover:bg-zinc-800 cursor-pointer transition-colors"
+                  >
+                    Continue with Redirect
+                  </button>
+                  {loading && (
+                    <button
+                      type="button"
+                      onClick={handleCancelLoading}
+                      className="px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-[#111113] text-[12px] font-medium hover:bg-zinc-100 cursor-pointer transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
@@ -258,8 +415,13 @@ export function AuthGate() {
           </div>
 
           {/* Hero Right — Crisp Monochrome Glass Orb */}
-          <div className="lg:col-span-6 relative flex items-center justify-center lg:justify-end">
-            <div className="relative w-full max-w-[500px] lg:max-w-[600px] aspect-square flex items-center justify-center lg:translate-x-6">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.55, delay: 0.08, ease: EASE_OUT }}
+            className="lg:col-span-6 relative flex items-center justify-center lg:justify-end"
+          >
+            <div className="relative w-full max-w-[500px] lg:max-w-[600px] aspect-square flex items-center justify-center lg:translate-x-6 orb-float">
               <div
                 className="relative w-[84%] sm:w-[82%] aspect-square rounded-full overflow-hidden flex items-center justify-center"
                 style={{
@@ -291,7 +453,7 @@ export function AuthGate() {
                 />
               </div>
             </div>
-          </div>
+          </motion.div>
         </section>
 
         {/* Footer Logos Section */}
@@ -339,12 +501,14 @@ export function AuthGate() {
           </div>
 
           <div className="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-            {FEATURE_CARDS.map((card) => {
+            {FEATURE_CARDS.map((card, idx) => {
               const Icon = card.icon;
               return (
-                <div
+                <motion.div
                   key={card.title}
-                  className="rounded-[18px] p-6 bg-white border border-zinc-200 hover:border-zinc-400 transition-colors"
+                  {...revealInView(idx * 0.05)}
+                  whileHover={{ y: -3, transition: { duration: 0.16, ease: EASE_OUT } }}
+                  className="glass-card-light glass-card-hover rounded-[18px] p-6"
                 >
                   <div className="w-10 h-10 rounded-[10px] bg-zinc-100 text-[#111113] flex items-center justify-center">
                     <Icon className="w-5 h-5" />
@@ -355,7 +519,7 @@ export function AuthGate() {
                   <p className="mt-2 text-[14px] leading-[1.6] text-zinc-600">
                     {card.desc}
                   </p>
-                </div>
+                </motion.div>
               );
             })}
           </div>
@@ -409,13 +573,14 @@ export function AuthGate() {
           </div>
 
           <div className="mt-12 grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
-            {PRICING_TIERS.map((tier) => (
-              <div
+            {PRICING_TIERS.map((tier, idx) => (
+              <motion.div
                 key={tier.name}
-                className={`rounded-[20px] p-8 flex flex-col justify-between ${
+                {...revealInView(idx * 0.08)}
+                className={`glass-card-light rounded-[20px] p-8 flex flex-col justify-between ${
                   tier.highlighted
-                    ? 'bg-zinc-50 border-2 border-[#111113]'
-                    : 'bg-white border border-zinc-200'
+                    ? '!border-2 !border-[#111113]'
+                    : ''
                 }`}
               >
                 <div>
@@ -445,7 +610,7 @@ export function AuthGate() {
                   type="button"
                   onClick={handleContinueWithGoogle}
                   disabled={loading}
-                  className={`mt-8 w-full rounded-[12px] py-3.5 px-5 flex items-center justify-center gap-2 text-[15px] font-medium cursor-pointer transition-colors disabled:opacity-70 ${
+                  className={`group mt-8 w-full rounded-[12px] py-3.5 px-5 flex items-center justify-center gap-2 text-[15px] font-medium cursor-pointer transition-all active:scale-[0.98] disabled:opacity-70 ${
                     tier.highlighted
                       ? 'bg-[#111113] hover:bg-zinc-800 text-white'
                       : 'bg-zinc-100 hover:bg-zinc-200 text-[#111113]'
@@ -456,11 +621,11 @@ export function AuthGate() {
                   ) : (
                     <>
                       <span>{tier.cta}</span>
-                      <ArrowRight className="w-4 h-4" />
+                      <ArrowRight className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5" />
                     </>
                   )}
                 </button>
-              </div>
+              </motion.div>
             ))}
           </div>
         </section>
@@ -468,12 +633,7 @@ export function AuthGate() {
         {/* Minimal Footer */}
         <footer className="py-10 border-t border-zinc-200 flex flex-col sm:flex-row items-center justify-between gap-4 text-[13px] text-zinc-500">
           <div className="flex items-center gap-2">
-            <img
-              src={APP_ICON_URL}
-              alt="Eastud"
-              referrerPolicy="no-referrer"
-              className="w-5 h-5 rounded-[5px] object-cover"
-            />
+            <BrandMark className="w-5 h-5" />
             <span className="font-fustat font-bold text-[#111113]">Eastud</span>
             <span>· Plan Smart. Work Better. Achieve More.</span>
           </div>

@@ -37,9 +37,17 @@ export function ProfileView() {
   };
 
   const handleSignOut = async () => {
-    await signOutFromGoogle();
-    await clearLocalWorkspace();
-    pushToast({ type: 'info', message: 'Signed out' });
+    try {
+      await signOutFromGoogle();
+      await clearLocalWorkspace();
+      pushToast({ type: 'info', message: 'Signed out' });
+    } catch (err) {
+      pushToast({
+        type: 'error',
+        message: 'Could not sign out',
+        detail: err instanceof Error ? err.message : undefined,
+      });
+    }
   };
 
   return (
@@ -135,7 +143,7 @@ export function ProfileView() {
               maxLength={60}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm rounded-xl border border-zinc-200/80 dark:border-zinc-700/60 bg-white/70 dark:bg-black/25 text-[#111113] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:ring-zinc-500/30"
+              className="w-full px-3.5 py-2 text-sm rounded-xl border border-zinc-200/80 dark:border-zinc-700/60 bg-white/70 dark:bg-black/25 text-[#111113] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-zinc-500/30"
             />
           </div>
           <div>
@@ -148,7 +156,7 @@ export function ProfileView() {
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               placeholder="Write a short bio..."
-              className="w-full px-3.5 py-2 text-sm rounded-xl border border-zinc-200/80 dark:border-zinc-700/60 bg-white/70 dark:bg-black/25 text-[#111113] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:ring-zinc-500/30"
+              className="w-full px-3.5 py-2 text-sm rounded-xl border border-zinc-200/80 dark:border-zinc-700/60 bg-white/70 dark:bg-black/25 text-[#111113] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-zinc-500/30"
             />
           </div>
         </div>

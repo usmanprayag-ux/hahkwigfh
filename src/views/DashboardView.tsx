@@ -6,20 +6,17 @@ import {
   CalendarClock,
   CheckCircle2,
   Flame,
+  MessageSquare,
   Plus,
-  Sparkles,
   Timer,
 } from 'lucide-react';
 import { useTaskFlowStore } from '../store/useTaskFlowStore';
 import { computeDashboardStats, isTaskOverdue } from '../utils/taskUtils';
 import { getLevelInfo } from '../constants';
 import { TaskRow } from '../components/TaskRow';
+import { EASE_OUT, cardEntrance } from '../utils/motion';
 
-const cardAnim = (delay: number) => ({
-  initial: { opacity: 0, y: 8 },
-  animate: { opacity: 1, y: 0 },
-  transition: { duration: 0.18, delay, ease: [0.22, 1, 0.36, 1] as const },
-});
+const cardAnim = cardEntrance;
 
 export function DashboardView() {
   const tasks = useTaskFlowStore((s) => s.tasks);
@@ -88,11 +85,11 @@ export function DashboardView() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={() => openAiDrawer('assistant')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#171C26] text-sm font-medium text-[#111113] dark:text-zinc-100 hover:border-[#111113] dark:border-zinc-300 hover:text-[#111113] dark:text-zinc-100 dark:hover:text-zinc-400 transition-colors whitespace-nowrap cursor-pointer"
+            onClick={() => openAiDrawer('chat')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#141416] text-sm font-medium text-[#111113] dark:text-zinc-100 hover:border-[#111113] dark:hover:border-zinc-400 transition-colors whitespace-nowrap cursor-pointer"
           >
-            <Sparkles className="w-4 h-4 text-[#111113] dark:text-zinc-100" />
-            Smart Assistant
+            <MessageSquare className="w-4 h-4 text-[#111113] dark:text-zinc-100" />
+            Ask Eastud
           </button>
           <button
             type="button"
@@ -138,10 +135,10 @@ export function DashboardView() {
           </p>
           <div className="mt-2 h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
             <motion.div
-              initial={{ width: 0 }}
-              animate={{ width: `${stats.dailyCompletionPct}%` }}
-              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              className="h-full bg-[#18181B] dark:bg-zinc-200 rounded-full"
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: stats.dailyCompletionPct / 100 }}
+              transition={{ duration: 0.45, delay: 0.08, ease: EASE_OUT }}
+              className="h-full w-full origin-left bg-[#18181B] dark:bg-zinc-200 rounded-full"
             />
           </div>
         </motion.div>
@@ -170,7 +167,7 @@ export function DashboardView() {
           <button
             type="button"
             onClick={() => setRoute('focus')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl glass-subtle text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:border-[#111113] dark:border-zinc-300 cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl glass-subtle text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:border-[#111113] dark:hover:border-zinc-400 cursor-pointer whitespace-nowrap"
           >
             <Timer className="w-3.5 h-3.5 text-[#111113] dark:text-zinc-100" />
             Start focus
@@ -198,10 +195,10 @@ export function DashboardView() {
           </div>
           <div className="mt-2 h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
             <motion.div
-              initial={{ width: 0 }}
-              animate={{ width: `${levelInfo.progressPercent}%` }}
-              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              className="h-full bg-[#18181B] dark:bg-zinc-200 rounded-full"
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: levelInfo.progressPercent / 100 }}
+              transition={{ duration: 0.45, delay: 0.12, ease: EASE_OUT }}
+              className="h-full w-full origin-left bg-[#18181B] dark:bg-zinc-200 rounded-full"
             />
           </div>
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
@@ -299,7 +296,7 @@ export function DashboardView() {
             <button
               type="button"
               onClick={() => openAiDrawer('planner')}
-              className="mt-4 w-full px-4 py-2 rounded-xl glass-subtle text-xs font-medium text-[#111113] dark:text-zinc-100 hover:border-[#111113] dark:border-zinc-300 transition-colors cursor-pointer"
+              className="mt-4 w-full px-4 py-2 rounded-xl glass-subtle text-xs font-medium text-[#111113] dark:text-zinc-100 hover:border-[#111113] dark:hover:border-zinc-400 transition-colors cursor-pointer"
             >
               Plan my day
             </button>

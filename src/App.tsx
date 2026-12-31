@@ -1,5 +1,5 @@
-import { useEffect, useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useMemo, useRef } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { onAuthStateChanged } from 'firebase/auth';
 import { isToday, parseISO, subDays } from 'date-fns';
 import {
@@ -10,12 +10,12 @@ import {
   CheckSquare,
   Columns3,
   Home,
+  MessageSquare,
   Moon,
   Plus,
   Search,
   Settings,
   ShieldCheck,
-  Sparkles,
   Sun,
   SunMedium,
   Timer,
@@ -25,11 +25,13 @@ import {
 } from 'lucide-react';
 import { useTaskFlowStore } from './store/useTaskFlowStore';
 import { NavRoute } from './types';
-import { APP_ICON_URL } from './constants';
+import { BrandMark } from './components/BrandMark';
+import { EASE_OUT, ROUTE_TRANSITION, SPRING_SNAPPY } from './utils/motion';
 import { auth, hasFirebaseConfig, testConnection } from './firebase/config';
 import {
   publishLeaderboardSummary,
   pullUserCloudWorkspace,
+  resolveGoogleRedirectResult,
   syncLocalQueueToCloud,
   syncPrivateProfile,
 } from './firebase/cloudService';
@@ -134,6 +136,16 @@ function TaskFlowShell() {
       return;
     }
     testConnection();
+    resolveGoogleRedirectResult().catch((err) => {
+      console.error('Google redirect sign-in failed:', err);
+      const code =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+      pushToast({
+        type: 'error',
+        message: 'Google sign-in did not complete',
+        detail: code || 'Please try signing in again.',
+      });
+    });
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (!user) {
         setCloudUser(null, true);
@@ -288,20 +300,35 @@ function TaskFlowShell() {
     [tasks]
   );
 
+  const routeOrderMap = useMemo(() => {
+    const map = new Map<NavRoute, number>();
+    SIDEBAR_ITEMS.forEach((item, idx) => map.set(item.id, idx));
+    return map;
+  }, []);
+
+  const prevRouteRef = useRef<NavRoute>(activeRoute);
+  const routeDirection = useMemo(() => {
+    const prevIdx = routeOrderMap.get(prevRouteRef.current) ?? 0;
+    const nextIdx = routeOrderMap.get(activeRoute) ?? 0;
+    return nextIdx >= prevIdx ? 1 : -1;
+  }, [activeRoute, routeOrderMap]);
+
+  useEffect(() => {
+    prevRouteRef.current = activeRoute;
+  }, [activeRoute]);
+
   // Loading state while hydrating local DB + verifying auth session
   if (!hydrated || !authReady) {
     return (
-      <div className="min-h-screen taskflow-canvas flex items-center justify-center p-6">
+      <div className="min-h-screen taskflow-canvas relative flex items-center justify-center p-6">
+        <div aria-hidden="true" className="eastud-glass-backdrop" />
         <motion.div
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="glass-card rounded-2xl px-8 py-7 flex flex-col items-center gap-3"
+          transition={{ duration: 0.22, ease: EASE_OUT }}
+          className="relative z-10 glass-panel border rounded-3xl px-8 py-7 flex flex-col items-center gap-3"
         >
-          <img
-            src={APP_ICON_URL}
-            alt="Eastud"
-            className="w-12 h-12 rounded-2xl shadow-lg shadow-zinc-500/20"
-          />
+          <BrandMark className="w-12 h-12" />
           <p className="font-display text-sm font-semibold text-[#111113] dark:text-zinc-100">
             Preparing Eastud…
           </p>
@@ -321,16 +348,14 @@ function TaskFlowShell() {
   }
 
   return (
-    <div className="min-h-screen taskflow-canvas text-[#111113] dark:text-[#F1F5F9] flex">
+    <div className="min-h-screen taskflow-canvas text-[#111113] dark:text-zinc-100 flex relative overflow-x-clip">
+      {/* Fixed GPU-cached studio lighting layer behind frosted glass */}
+      <div aria-hidden="true" className="eastud-glass-backdrop" />
+
       {/* Glass Desktop Sidebar */}
       <aside className="hidden md:flex md:w-[252px] lg:w-[264px] shrink-0 flex-col glass-panel border-r sticky top-0 h-screen z-20">
         <div className="px-5 h-16 flex items-center gap-2.5 border-b border-zinc-200/50 dark:border-zinc-700/35">
-          <img
-            src={APP_ICON_URL}
-            alt="Eastud logo"
-            referrerPolicy="no-referrer"
-            className="w-7 h-7 rounded-lg object-cover shrink-0 shadow-sm shadow-zinc-500/20"
-          />
+          <BrandMark className="w-7 h-7" />
           <span className="font-display text-base font-bold tracking-tight text-[#111113] dark:text-zinc-100 whitespace-nowrap">
             Eastud
           </span>
@@ -354,7 +379,7 @@ function TaskFlowShell() {
                 {active && (
                   <motion.span
                     layoutId="sidebarActiveIndicator"
-                    transition={{ type: 'spring', stiffness: 620, damping: 44 }}
+                    transition={SPRING_SNAPPY}
                     className="absolute inset-0 rounded-xl bg-zinc-900/[0.06] dark:bg-white/[0.1] border border-zinc-900/[0.08] dark:border-white/[0.12]"
                   />
                 )}
@@ -399,19 +424,23 @@ function TaskFlowShell() {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col">
         {/* Glass Top Bar */}
         <header className="sticky top-0 z-30 h-14 md:h-16 glass-panel border-b px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src={APP_ICON_URL}
-              alt="Eastud"
-              referrerPolicy="no-referrer"
-              className="w-6 h-6 rounded-md object-cover md:hidden shrink-0"
-            />
-            <span className="font-display text-sm sm:text-base font-semibold text-[#111113] dark:text-zinc-100 truncate">
-              {activeLabel}
-            </span>
+            <BrandMark className="w-6 h-6 md:hidden" />
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={activeLabel}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.14, ease: EASE_OUT }}
+                className="font-display text-sm sm:text-base font-semibold text-[#111113] dark:text-zinc-100 truncate"
+              >
+                {activeLabel}
+              </motion.span>
+            </AnimatePresence>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -419,7 +448,7 @@ function TaskFlowShell() {
               type="button"
               onClick={() => setCommandPaletteOpen(true)}
               aria-label="Open command palette"
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl glass-subtle text-xs text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:border-zinc-600 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl glass-subtle text-xs text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-600 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Search className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Search</span>
@@ -429,12 +458,12 @@ function TaskFlowShell() {
             <motion.button
               whileTap={{ scale: 0.96 }}
               type="button"
-              onClick={() => openAiDrawer('assistant')}
-              aria-label="Open Eastud Assistant"
+              onClick={() => openAiDrawer('chat')}
+              aria-label="Open Eastud"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl glass-subtle text-xs font-medium text-[#111113] dark:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Assistant</span>
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Eastud</span>
             </motion.button>
 
             <button
@@ -452,21 +481,28 @@ function TaskFlowShell() {
           </div>
         </header>
 
-        {/* Instant Route Viewport */}
+        {/* Instant Zero-Lag Directional Route Transition */}
         <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10">
-          {activeRoute === 'dashboard' && <DashboardView />}
-          {activeRoute === 'tasks' && <TasksView mode="all" />}
-          {activeRoute === 'today' && <TasksView mode="today" />}
-          {activeRoute === 'upcoming' && <TasksView mode="upcoming" />}
-          {activeRoute === 'calendar' && <CalendarView />}
-          {activeRoute === 'kanban' && <KanbanView />}
-          {activeRoute === 'focus' && <FocusView />}
-          {activeRoute === 'shield' && <FocusShieldView />}
-          {activeRoute === 'analytics' && <AnalyticsView />}
-          {activeRoute === 'leaderboard' && <LeaderboardView />}
-          {activeRoute === 'achievements' && <AchievementsView />}
-          {activeRoute === 'profile' && <ProfileView />}
-          {activeRoute === 'settings' && <SettingsView />}
+          <motion.div
+            key={activeRoute}
+            initial={{ opacity: 0, y: routeDirection * 12, scale: 0.994 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={ROUTE_TRANSITION}
+          >
+            {activeRoute === 'dashboard' && <DashboardView />}
+            {activeRoute === 'tasks' && <TasksView mode="all" />}
+            {activeRoute === 'today' && <TasksView mode="today" />}
+            {activeRoute === 'upcoming' && <TasksView mode="upcoming" />}
+            {activeRoute === 'calendar' && <CalendarView />}
+            {activeRoute === 'kanban' && <KanbanView />}
+            {activeRoute === 'focus' && <FocusView />}
+            {activeRoute === 'shield' && <FocusShieldView />}
+            {activeRoute === 'analytics' && <AnalyticsView />}
+            {activeRoute === 'leaderboard' && <LeaderboardView />}
+            {activeRoute === 'achievements' && <AchievementsView />}
+            {activeRoute === 'profile' && <ProfileView />}
+            {activeRoute === 'settings' && <SettingsView />}
+          </motion.div>
         </main>
       </div>
 
@@ -525,8 +561,10 @@ function TaskFlowShell() {
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <TaskFlowShell />
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <TaskFlowShell />
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }

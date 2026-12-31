@@ -47,6 +47,7 @@ export function LeaderboardView() {
   const [searchTerm, setSearchTerm] = useState('');
   const [searchResults, setSearchResults] = useState<LeaderboardEntry[]>([]);
   const [searching, setSearching] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
 
   const stats = useMemo(
     () => computeDashboardStats(tasks, focusSessions, xpTransactions),
@@ -160,9 +161,11 @@ export function LeaderboardView() {
   const handleSearch = async () => {
     if (!cloudUser || !isOnline || !searchTerm.trim()) return;
     setSearching(true);
+    setHasSearched(false);
     try {
       const res = await searchPublicUsers(searchTerm);
       setSearchResults(res.filter((u) => u.uid !== cloudUser.uid));
+      setHasSearched(true);
     } catch {
       pushToast({ type: 'error', message: 'User search failed' });
     } finally {
@@ -408,25 +411,34 @@ export function LeaderboardView() {
           </h2>
           <div className="flex gap-2">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -tranzinc-y-1/2" />
+              <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setHasSearched(false);
+                }}
                 onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                 placeholder="Search by username..."
-                className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-zinc-200/80 dark:border-zinc-700/60 bg-white/70 dark:bg-black/25 text-[#111113] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:ring-zinc-500/30"
+                className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-zinc-200/80 dark:border-zinc-700/60 bg-white/70 dark:bg-black/25 text-[#111113] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-zinc-500/30"
               />
             </div>
             <button
               type="button"
               onClick={handleSearch}
-              disabled={searching || !isOnline}
+              disabled={searching || !isOnline || !searchTerm.trim()}
               className="px-4 py-2 rounded-xl bg-[#111113] dark:bg-white text-white dark:text-[#111113] text-sm font-medium hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:opacity-50 cursor-pointer"
             >
-              Search
+              {searching ? 'Searching...' : 'Search'}
             </button>
           </div>
+
+          {hasSearched && searchResults.length === 0 && (
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 py-2">
+              No users found matching &ldquo;{searchTerm.trim()}&rdquo;.
+            </p>
+          )}
 
           {searchResults.length > 0 && (
             <div className="space-y-2">
@@ -449,7 +461,7 @@ export function LeaderboardView() {
                       <button
                         type="button"
                         onClick={() => handleSendFriendRequest(u)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-zinc-200 dark:border-zinc-700 hover:border-[#111113] dark:border-zinc-300 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-zinc-200 dark:border-zinc-700 hover:border-[#111113] dark:hover:border-zinc-400 cursor-pointer"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         Add

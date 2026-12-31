@@ -5,6 +5,7 @@ import { format, parseISO } from 'date-fns';
 import { Priority, RecurrenceFrequency, Subtask, TaskStatus } from '../types';
 import { CATEGORY_COLOR_PALETTE } from '../constants';
 import { useTaskFlowStore } from '../store/useTaskFlowStore';
+import { SPRING_MODAL } from '../utils/motion';
 import { unlockAlarmAudio } from '../utils/notifications';
 
 function toLocalDateInput(iso: string | null | undefined): string {
@@ -169,27 +170,41 @@ export function TaskModal() {
       subtasks,
     };
 
-    if (editingTask) {
-      await updateTask(editingTask.id, {
-        ...payload,
-        completedAt:
-          payload.status === 'completed'
-            ? editingTask.completedAt || new Date().toISOString()
-            : null,
-      });
-      pushToast({ type: 'success', message: 'Task updated', detail: cleanTitle });
-    } else {
-      await addTask(payload);
-      pushToast({ type: 'success', message: 'Task created', detail: cleanTitle });
+    try {
+      if (editingTask) {
+        await updateTask(editingTask.id, {
+          ...payload,
+          completedAt:
+            payload.status === 'completed'
+              ? editingTask.completedAt || new Date().toISOString()
+              : null,
+        });
+        pushToast({ type: 'success', message: 'Task updated', detail: cleanTitle });
+      } else {
+        await addTask(payload);
+        pushToast({ type: 'success', message: 'Task created', detail: cleanTitle });
+      }
+      closeTaskModal();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not save task.';
+      setError(msg);
+      pushToast({ type: 'error', message: 'Could not save task', detail: msg });
     }
-    closeTaskModal();
   };
 
   const handleDelete = async () => {
     if (!editingTask) return;
-    await deleteTask(editingTask.id);
-    pushToast({ type: 'info', message: 'Task deleted', detail: editingTask.title });
-    closeTaskModal();
+    try {
+      await deleteTask(editingTask.id);
+      pushToast({ type: 'info', message: 'Task deleted', detail: editingTask.title });
+      closeTaskModal();
+    } catch (err) {
+      pushToast({
+        type: 'error',
+        message: 'Could not delete task',
+        detail: err instanceof Error ? err.message : undefined,
+      });
+    }
   };
 
   return (
@@ -210,10 +225,10 @@ export function TaskModal() {
           />
 
           <motion.div
-            initial={{ opacity: 0, y: 14, scale: 0.98 }}
+            initial={{ opacity: 0, y: 16, scale: 0.965 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.98 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            exit={{ opacity: 0, y: 10, scale: 0.97 }}
+            transition={SPRING_MODAL}
             className="relative w-full max-w-xl max-h-[90vh] flex flex-col glass-panel border rounded-3xl shadow-2xl overflow-hidden"
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-200/60 dark:border-zinc-700/40">
@@ -251,7 +266,7 @@ export function TaskModal() {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g., Prepare sprint review slides"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#0E0E10] text-[#111113] dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:ring-zinc-500/40 focus:border-[#111113] dark:border-zinc-300"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#0E0E10] text-[#111113] dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-zinc-500/40 focus:border-[#111113] dark:focus:border-zinc-400"
                 />
               </div>
 
@@ -265,7 +280,7 @@ export function TaskModal() {
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Add context, links, or notes..."
-                  className="w-full px-3.5 py-2 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#0E0E10] text-[#111113] dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:ring-zinc-500/40 focus:border-[#111113] dark:border-zinc-300 resize-none"
+                  className="w-full px-3.5 py-2 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#0E0E10] text-[#111113] dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-zinc-500/40 focus:border-[#111113] dark:focus:border-zinc-400 resize-none"
                 />
               </div>
 
@@ -277,7 +292,7 @@ export function TaskModal() {
                   <select
                     value={priority}
                     onChange={(e) => setPriority(e.target.value as Priority)}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#0E0E10] text-[#111113] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:ring-zinc-500/40"
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#0E0E10] text-[#111113] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-zinc-500/40"
                   >
                     <option value="low">Low (+10 XP)</option>
                     <option value="medium">Medium (+20 XP)</option>
@@ -292,7 +307,7 @@ export function TaskModal() {
                   <select
                     value={status}
                     onChange={(e) => setStatus(e.target.value as TaskStatus)}
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#0E0E10] text-[#111113] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:ring-zinc-500/40"
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#0E0E10] text-[#111113] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-zinc-500/40"
                   >
                     <option value="todo">To Do</option>
                     <option value="in_progress">In Progress</option>
@@ -317,7 +332,7 @@ export function TaskModal() {
                     <select
                       value={category}
                       onChange={(e) => setCategory(e.target.value)}
-                      className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#0E0E10] text-[#111113] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:ring-zinc-500/40"
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#0E0E10] text-[#111113] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-400 dark:focus:ring-zinc-500/40"
                     >
                       {categories.map((c) => (
                         <option key={c.id} value={c.name}>
@@ -331,6 +346,12 @@ export function TaskModal() {
                         type="text"
                         value={newCatName}
                         onChange={(e) => setNewCatName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleCreateCategory();
+                          }
+                        }}
                         placeholder="Category"
                         className="min-w-0 flex-1 px-2.5 py-2 text-xs rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#0E0E10] text-[#111113] dark:text-zinc-100"
                       />

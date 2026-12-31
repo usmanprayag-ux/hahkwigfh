@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface AvatarProps {
   src?: string | null;
@@ -25,13 +25,17 @@ const PALETTE = [
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'TF';
+  if (parts.length === 0) return 'EU';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 export function Avatar({ src, name, size = 'md', className = '' }: AvatarProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
   const colorClass = PALETTE[Math.abs(name.charCodeAt(0) || 0) % PALETTE.length];
 
   if (src && !failed) {

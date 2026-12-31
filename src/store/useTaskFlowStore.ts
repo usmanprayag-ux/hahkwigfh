@@ -69,7 +69,7 @@ interface TaskFlowState {
   toasts: ToastItem[];
   commandPaletteOpen: boolean;
   aiDrawerOpen: boolean;
-  aiDrawerTab: 'assistant' | 'planner' | 'insights';
+  aiDrawerTab: 'chat' | 'assistant' | 'planner' | 'insights';
   taskModalOpen: boolean;
   editingTask: Task | null;
   prefillDateIso: string | null;
@@ -93,7 +93,7 @@ interface TaskFlowState {
   pushToast: (toast: Omit<ToastItem, 'id'>) => void;
   dismissToast: (id: string) => void;
   setCommandPaletteOpen: (open: boolean) => void;
-  openAiDrawer: (tab?: 'assistant' | 'planner' | 'insights') => void;
+  openAiDrawer: (tab?: 'chat' | 'assistant' | 'planner' | 'insights') => void;
   closeAiDrawer: () => void;
   openTaskModal: (task?: Task | null, prefillDateIso?: string | null) => void;
   closeTaskModal: () => void;
@@ -185,7 +185,7 @@ export const useTaskFlowStore = create<TaskFlowState>((set, get) => ({
   toasts: [],
   commandPaletteOpen: false,
   aiDrawerOpen: false,
-  aiDrawerTab: 'assistant',
+  aiDrawerTab: 'chat',
   taskModalOpen: false,
   editingTask: null,
   prefillDateIso: null,
@@ -243,7 +243,7 @@ export const useTaskFlowStore = create<TaskFlowState>((set, get) => ({
 
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
 
-  openAiDrawer: (tab = 'assistant') =>
+  openAiDrawer: (tab = 'chat') =>
     set({ aiDrawerOpen: true, aiDrawerTab: tab }),
 
   closeAiDrawer: () => set({ aiDrawerOpen: false }),

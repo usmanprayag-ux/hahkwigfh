@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
+import { motion } from 'framer-motion';
 import { format, parseISO } from 'date-fns';
 import { Pause, Play, RotateCcw, ShieldCheck, Timer } from 'lucide-react';
 import { useTaskFlowStore } from '../store/useTaskFlowStore';
 import { FocusModeType } from '../types';
+import { SPRING_SNAPPY } from '../utils/motion';
 
 const MODE_OPTIONS: Array<{ id: FocusModeType; label: string; minutes: number }> = [
   { id: 'focus', label: 'Focus', minutes: 25 },
@@ -56,25 +58,47 @@ export function FocusView() {
         <div className="lg:col-span-2 glass-card rounded-2xl p-6 sm:p-10 flex flex-col items-center">
           {/* Mode selector */}
           <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-[#0E0E10] rounded-lg mb-8">
-            {MODE_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setTimerMode(opt.id)}
-                className={`px-4 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                  timerMode === opt.id
-                    ? 'bg-white dark:bg-zinc-800 text-[#111113] dark:text-zinc-100 shadow-sm'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-[#111113] dark:hover:text-zinc-200'
-                }`}
-              >
-                {opt.label} ({opt.minutes}m)
-              </button>
-            ))}
+            {MODE_OPTIONS.map((opt) => {
+              const active = timerMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setTimerMode(opt.id)}
+                  className={`relative px-4 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'text-[#111113] dark:text-zinc-100'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-[#111113] dark:hover:text-zinc-200'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="focusModeIndicator"
+                      transition={SPRING_SNAPPY}
+                      className="absolute inset-0 rounded-md bg-white dark:bg-zinc-800 shadow-sm"
+                    />
+                  )}
+                  <span className="relative z-10">
+                    {opt.label} ({opt.minutes}m)
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           {/* Timer Ring */}
           <div className="relative w-64 h-64 flex items-center justify-center">
-            <svg className="w-full h-full -rotate-90" viewBox="0 0 256 256">
+            {timerRunning && (
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-2 rounded-full border-2 focus-breathe ${
+                  timerMode === 'focus'
+                    ? 'border-[#111113]/40 dark:border-white/40'
+                    : 'border-[#16A34A]/50'
+                }`}
+              />
+            )}
+            <svg className="relative z-10 w-full h-full -rotate-90" viewBox="0 0 256 256">
               <circle
                 cx="128"
                 cy="128"
@@ -117,15 +141,17 @@ export function FocusView() {
 
           {/* Controls */}
           <div className="flex items-center gap-3 mt-8">
-            <button
+            <motion.button
+              whileTap={{ scale: 0.96 }}
               type="button"
               onClick={timerRunning ? pauseTimer : startTimer}
               className="inline-flex items-center gap-2 px-7 py-3 rounded-xl bg-[#111113] dark:bg-white text-white dark:text-[#111113] text-sm font-medium hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors cursor-pointer"
             >
               {timerRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
               {timerRunning ? 'Pause' : timerRemainingSec < totalSec ? 'Resume' : 'Start'}
-            </button>
-            <button
+            </motion.button>
+            <motion.button
+              whileTap={{ scale: 0.96 }}
               type="button"
               onClick={resetTimer}
               aria-label="Reset timer"
@@ -133,7 +159,7 @@ export function FocusView() {
             >
               <RotateCcw className="w-4 h-4" />
               Reset
-            </button>
+            </motion.button>
           </div>
 
           {/* Associated Task */}

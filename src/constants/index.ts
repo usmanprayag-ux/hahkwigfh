@@ -1,8 +1,5 @@
 import { AchievementDefinition, Category, Priority } from '../types';
 
-export const APP_ICON_URL = '/src/assets/images/taskflow_mono_icon_1798377712717.jpg';
-export const SPLASH_BANNER_URL = '/src/assets/images/taskflow_splash_banner_1798374724831.jpg';
-
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'cat_work', name: 'Work', color: '#18181B', isDefault: true, createdAt: '2026-01-01T00:00:00.000Z' },
   { id: 'cat_personal', name: 'Personal', color: '#52525B', isDefault: true, createdAt: '2026-01-01T00:00:00.000Z' },

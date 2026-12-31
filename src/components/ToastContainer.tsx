@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X } from 'lucide-react';
 import { useTaskFlowStore } from '../store/useTaskFlowStore';
+import { SPRING_MODAL } from '../utils/motion';
 
 export function ToastContainer() {
   const toasts = useTaskFlowStore((s) => s.toasts);
@@ -27,10 +28,11 @@ export function ToastContainer() {
           return (
             <motion.div
               key={toast.id}
-              initial={{ opacity: 0, y: 12, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 8, scale: 0.96 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              layout
+              initial={{ opacity: 0, x: 24, y: 8, scale: 0.96 }}
+              animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 20, scale: 0.95 }}
+              transition={SPRING_MODAL}
               className="pointer-events-auto flex items-start gap-3 glass-card rounded-2xl px-4 py-3 shadow-xl shadow-zinc-900/10 dark:shadow-black/40"
             >
               <div className="mt-0.5">{icon}</div>

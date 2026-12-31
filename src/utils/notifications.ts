@@ -107,7 +107,6 @@ export function sendLocalNotification(
       body,
       tag: tag || 'eastud-reminder',
       requireInteraction,
-      icon: '/src/assets/images/taskflow_mono_icon_1798377712717.jpg',
     });
     return true;
   } catch {

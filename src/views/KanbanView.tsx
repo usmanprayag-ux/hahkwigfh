@@ -149,7 +149,7 @@ function KanbanColumn({
             type="button"
             onClick={() => openTaskModal(null)}
             aria-label="Add task to To Do"
-            className="p-1 rounded-md text-zinc-400 hover:text-[#111113] dark:text-zinc-100 hover:bg-white dark:hover:bg-zinc-800 cursor-pointer"
+            className="p-1 rounded-md text-zinc-400 hover:text-[#111113] dark:hover:text-zinc-100 hover:bg-white dark:hover:bg-zinc-800 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
           </button>

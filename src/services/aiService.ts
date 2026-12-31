@@ -1,5 +1,12 @@
 import { AIProposedTask, Priority, SmartPlanBlock, Task } from '../types';
 
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: string;
+}
+
 export interface ExtractTasksResponse {
   summary: string;
   tasks: AIProposedTask[];
@@ -12,6 +19,7 @@ export interface SmartPlanResponse {
 
 export interface ProductivityInsightsResponse {
   pendingSummary: string;
+  recommendedTaskId: string;
   recommendedNextTask: string;
   recommendedReason: string;
   weeklyReflection: string;
@@ -29,6 +37,32 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
     throw new Error(typeof data?.error === 'string' ? data.error : `Request failed (${res.status})`);
   }
   return data as T;
+}
+
+export async function sendChatMessage(
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+  tasks: Task[],
+  stats: Record<string, number>
+): Promise<string> {
+  const openTasks = tasks
+    .filter((t) => !t.archived && t.status !== 'completed')
+    .slice(0, 20)
+    .map((t) => ({
+      title: t.title,
+      priority: t.priority,
+      status: t.status,
+      deadline: t.deadline,
+      category: t.category,
+      estimatedMinutes: t.estimatedMinutes,
+    }));
+
+  const data = await postJson<{ reply: string }>('/api/ai/chat', {
+    messages: messages.slice(-14),
+    tasks: openTasks,
+    stats,
+    todayIso: new Date().toISOString(),
+  });
+  return data.reply;
 }
 
 export async function extractTasksWithAI(
@@ -54,9 +88,9 @@ export async function extractTasksWithAI(
   });
 
   return {
-    summary: raw.summary || 'Here are the tasks I extracted for your review.',
+    summary: raw.summary || 'Here is your structured task breakdown ready to review.',
     tasks: (raw.tasks || []).map((t, idx) => ({
-      tempId: `ai_${Date.now()}_${idx}`,
+      tempId: `eastud_${Date.now()}_${idx}`,
       title: t.title,
       description: t.description || '',
       priority: t.priority === 'high' || t.priority === 'low' ? t.priority : 'medium',
@@ -95,7 +129,7 @@ export async function generateSmartPlanWithAI(
   });
 
   return {
-    note: raw.note || 'Schedule ordered by deadline urgency and priority.',
+    note: raw.note || 'Schedule ordered by urgency, priority, and recovery buffers.',
     blocks: (raw.blocks || []).map((b) => ({
       ...b,
       status: 'pending',
@@ -112,6 +146,7 @@ export async function fetchProductivityInsights(
       .filter((t) => !t.archived)
       .slice(0, 30)
       .map((t) => ({
+        id: t.id,
         title: t.title,
         priority: t.priority,
         status: t.status,

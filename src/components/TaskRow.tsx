@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Archive,
   ArchiveRestore,
@@ -16,6 +17,7 @@ import { Task } from '../types';
 import { PRIORITY_LABEL } from '../constants';
 import { formatDeadlineLabel, getSubtaskProgress, isTaskOverdue } from '../utils/taskUtils';
 import { useTaskFlowStore } from '../store/useTaskFlowStore';
+import { EASE_OUT, SPRING_POP } from '../utils/motion';
 
 interface TaskRowProps {
   task: Task;
@@ -72,20 +74,34 @@ export function TaskRow({ task, compact = false }: TaskRowProps) {
       }`}
     >
       <div className={`flex items-start gap-3 ${compact ? 'px-3.5 py-2.5' : 'px-4 py-3.5'}`}>
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.86 }}
           onClick={() => toggleTaskComplete(task.id)}
           aria-label={completed ? `Reopen ${task.title}` : `Complete ${task.title}`}
-          className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 dark:ring-zinc-500 ${
+          className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 dark:focus-visible:ring-zinc-500 ${
             completed
               ? 'bg-[#16A34A] border-[#16A34A] text-white'
               : task.priority === 'high'
               ? 'border-red-400 hover:bg-red-50 dark:border-red-500/70 dark:hover:bg-red-950/40'
-              : 'border-zinc-300 dark:border-zinc-600 hover:border-[#111113] dark:border-zinc-300 hover:bg-zinc-50/60 dark:hover:bg-zinc-950/30'
+              : 'border-zinc-300 dark:border-zinc-600 hover:border-[#111113] dark:hover:border-zinc-300 hover:bg-zinc-50/60 dark:hover:bg-zinc-950/30'
           }`}
         >
-          {completed && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
-        </button>
+          <AnimatePresence initial={false}>
+            {completed && (
+              <motion.span
+                key="check"
+                initial={{ scale: 0.4, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.4, opacity: 0 }}
+                transition={SPRING_POP}
+                className="flex items-center justify-center"
+              >
+                <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </motion.button>
 
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-3">
@@ -117,7 +133,7 @@ export function TaskRow({ task, compact = false }: TaskRowProps) {
                   onClick={handleStartFocus}
                   title="Focus on this task"
                   aria-label="Focus on this task"
-                  className="p-1.5 rounded-md text-zinc-400 hover:text-[#111113] dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-950/40 cursor-pointer"
+                  className="p-1.5 rounded-md text-zinc-400 hover:text-[#111113] dark:hover:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-950/40 cursor-pointer"
                 >
                   <Timer className="w-3.5 h-3.5" />
                 </button>
@@ -214,7 +230,7 @@ export function TaskRow({ task, compact = false }: TaskRowProps) {
               <button
                 type="button"
                 onClick={() => setExpanded((v) => !v)}
-                className="inline-flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300 hover:text-[#111113] dark:text-zinc-100 dark:hover:text-zinc-400 cursor-pointer"
+                className="inline-flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300 hover:text-[#111113] dark:hover:text-zinc-100 cursor-pointer"
               >
                 {expanded ? (
                   <ChevronDown className="w-3.5 h-3.5" />
@@ -225,58 +241,76 @@ export function TaskRow({ task, compact = false }: TaskRowProps) {
                   {subtaskProgress.done}/{subtaskProgress.total} subtasks
                 </span>
                 <div className="w-20 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
-                  <div
-                    className="h-full bg-[#18181B] dark:bg-zinc-200 transition-transform origin-left"
-                    style={{ width: `${subtaskProgress.percent}%` }}
+                  <motion.div
+                    initial={false}
+                    animate={{ scaleX: subtaskProgress.percent / 100 }}
+                    transition={{ duration: 0.3, ease: EASE_OUT }}
+                    className="h-full w-full bg-[#18181B] dark:bg-zinc-200 origin-left"
                   />
                 </div>
                 <span className="tabular-nums text-zinc-400">{subtaskProgress.percent}%</span>
               </button>
 
-              {expanded && (
-                <div className="mt-2 pl-5 space-y-1.5">
-                  {task.subtasks.map((st) => (
-                    <label
-                      key={st.id}
-                      className="flex items-center gap-2.5 text-xs text-zinc-600 dark:text-zinc-300 cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={st.completed}
-                        onChange={() => handleSubtaskToggle(st.id)}
-                        className="w-3.5 h-3.5 rounded border-zinc-300 accent-[#111113] dark:accent-white cursor-pointer"
-                      />
-                      <span className={st.completed ? 'line-through text-zinc-400' : ''}>
-                        {st.title}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              )}
+              <AnimatePresence initial={false}>
+                {expanded && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16, ease: EASE_OUT }}
+                    className="mt-2 pl-5 space-y-1.5"
+                  >
+                    {task.subtasks.map((st) => (
+                      <label
+                        key={st.id}
+                        className="flex items-center gap-2.5 text-xs text-zinc-600 dark:text-zinc-300 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={st.completed}
+                          onChange={() => handleSubtaskToggle(st.id)}
+                          className="w-3.5 h-3.5 rounded border-zinc-300 accent-[#111113] dark:accent-white cursor-pointer"
+                        />
+                        <span className={st.completed ? 'line-through text-zinc-400' : ''}>
+                          {st.title}
+                        </span>
+                      </label>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           )}
 
-          {confirmDelete && (
-            <div className="mt-3 pt-2.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
-              <span className="text-xs text-[#EF4444] font-medium">Delete this task permanently?</span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  className="px-2.5 py-1 text-xs rounded-md border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  className="px-2.5 py-1 text-xs rounded-md bg-[#EF4444] text-white font-medium hover:bg-red-600 cursor-pointer"
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          )}
+          <AnimatePresence initial={false}>
+            {confirmDelete && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.15, ease: EASE_OUT }}
+                className="mt-3 pt-2.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3"
+              >
+                <span className="text-xs text-[#EF4444] font-medium">Delete this task permanently?</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="px-2.5 py-1 text-xs rounded-md border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    className="px-2.5 py-1 text-xs rounded-md bg-[#EF4444] text-white font-medium hover:bg-red-600 cursor-pointer"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
     </div>

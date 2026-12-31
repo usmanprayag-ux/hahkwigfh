@@ -11,7 +11,12 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { signInWithPopup, signOut } from 'firebase/auth';
+import {
+  getRedirectResult,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+} from 'firebase/auth';
 import { auth, db, googleProvider } from './config';
 import { handleFirestoreError, OperationType } from './errors';
 import {
@@ -26,9 +31,22 @@ import {
 import { localDb } from '../db/localDb';
 import { getLevelInfo } from '../constants';
 
+export function signInWithGooglePopup() {
+  return signInWithPopup(auth, googleProvider);
+}
+
 export async function signInWithGoogle() {
   const result = await signInWithPopup(auth, googleProvider);
   return result.user;
+}
+
+export function signInWithGoogleRedirect() {
+  return signInWithRedirect(auth, googleProvider);
+}
+
+export async function resolveGoogleRedirectResult() {
+  const result = await getRedirectResult(auth);
+  return result?.user ?? null;
 }
 
 export async function signOutFromGoogle() {
@@ -244,7 +262,7 @@ export async function publishLeaderboardSummary(params: {
     await setDoc(ref, {
       uid: params.uid,
       username: params.username.trim().slice(0, 60) || 'Eastud User',
-      usernameLower: (params.username.trim().slice(0, 60) || 'taskflow user').toLowerCase(),
+      usernameLower: (params.username.trim().slice(0, 60) || 'eastud user').toLowerCase(),
       photoURL: (params.photoURL || '').slice(0, 500),
       xp: safeXp,
       dailyXp: Math.max(0, Math.min(10000, params.dailyXp)),
