@@ -137,9 +137,17 @@ function TaskFlowShell() {
     }
     testConnection();
     resolveGoogleRedirectResult().catch((err) => {
-      console.error('Google redirect sign-in failed:', err);
       const code =
         err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+      const msg = err instanceof Error ? err.message : String(err || '');
+      const combined = `${code} ${msg}`;
+      if (
+        combined.includes('popup-closed-by-user') ||
+        combined.includes('cancelled-popup-request')
+      ) {
+        return;
+      }
+      console.error('Google redirect sign-in failed:', err);
       pushToast({
         type: 'error',
         message: 'Google sign-in did not complete',

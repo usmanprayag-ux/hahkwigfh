@@ -5,6 +5,8 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  Copy,
+  ExternalLink,
   Layers,
   Loader2,
   Lock,
@@ -18,6 +20,13 @@ import {
 } from '../firebase/cloudService';
 import { useTaskFlowStore } from '../store/useTaskFlowStore';
 import { EASE_OUT, revealInView } from '../utils/motion';
+import firebaseConfig from '../../firebase-applet-config.json';
+
+const MAIN_APP_URL =
+  'https://ais-pre-x52j6gqtr247kkuqr6vk5l-187499933882.asia-east1.run.app';
+const FIREBASE_AUTH_SETTINGS_URL = firebaseConfig?.projectId
+  ? `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`
+  : '';
 
 const ORB_VIDEO_URL =
   'https://d2ol7oe51mr4n9.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/340d6a13-c9be-4be4-927a-387cb0cf106d.mp4';
@@ -107,6 +116,9 @@ export function AuthGate() {
   const [slowPopup, setSlowPopup] = useState(false);
   const [showRedirectOption, setShowRedirectOption] = useState(false);
   const [error, setError] = useState('');
+  const [noticeType, setNoticeType] = useState<'error' | 'info'>('error');
+  const [unauthorizedHost, setUnauthorizedHost] = useState('');
+  const [copiedHost, setCopiedHost] = useState(false);
   const attemptRef = useRef(0);
 
   useEffect(() => {
@@ -121,7 +133,9 @@ export function AuthGate() {
     return () => window.clearTimeout(timer);
   }, [loading]);
 
-  const formatAuthError = (err: unknown): { message: string; suggestRedirect: boolean } => {
+  const formatAuthError = (
+    err: unknown
+  ): { message: string; suggestRedirect: boolean; isCancelled: boolean } => {
     const code =
       err && typeof err === 'object' && 'code' in err
         ? String((err as { code?: unknown }).code || '')
@@ -130,40 +144,50 @@ export function AuthGate() {
     const combined = `${code} ${msg}`;
 
     if (
-      combined.includes('popup-blocked') ||
-      combined.includes('operation-not-supported-in-this-environment')
-    ) {
-      return {
-        message: 'Your browser blocked the sign-in popup. Allow popups or use Redirect Sign-In below.',
-        suggestRedirect: true,
-      };
-    }
-    if (
       combined.includes('popup-closed-by-user') ||
       combined.includes('cancelled-popup-request')
     ) {
+      setUnauthorizedHost('');
       return {
-        message: 'Sign-in window was closed before finishing. Try again or use Redirect Sign-In.',
+        message:
+          'Sign-in window was closed before finishing. Click Get Started Now to try again, or use Redirect Sign-In.',
         suggestRedirect: true,
+        isCancelled: true,
+      };
+    }
+    if (
+      combined.includes('popup-blocked') ||
+      combined.includes('operation-not-supported-in-this-environment')
+    ) {
+      setUnauthorizedHost('');
+      return {
+        message: 'Your browser blocked the sign-in popup. Allow popups or use Redirect Sign-In below.',
+        suggestRedirect: true,
+        isCancelled: false,
       };
     }
     if (combined.includes('unauthorized-domain')) {
       const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+      setUnauthorizedHost(host);
       return {
-        message: `Sign-in isn't authorized for ${host}. Open the app from its main URL or add this domain in Firebase Auth.`,
+        message: `Google sign-in is blocked on ${host} until this domain is added to Firebase Auth.`,
         suggestRedirect: false,
+        isCancelled: false,
       };
     }
+    setUnauthorizedHost('');
     if (combined.includes('network-request-failed')) {
       return {
         message: 'Network error while connecting to Google. Check your connection and try again.',
         suggestRedirect: false,
+        isCancelled: false,
       };
     }
     if (combined.includes('operation-not-allowed')) {
       return {
         message: 'Google Sign-In is disabled in this Firebase project. Enable Google under Firebase Authentication.',
         suggestRedirect: false,
+        isCancelled: false,
       };
     }
     return {
@@ -171,7 +195,25 @@ export function AuthGate() {
         ? `Unable to sign in right now (${code}). Please try again or use Redirect Sign-In.`
         : 'Unable to sign in right now. Please try again or use Redirect Sign-In.',
       suggestRedirect: true,
+      isCancelled: false,
     };
+  };
+
+  const reportAuthFailure = (logLabel: string, err: unknown, toastErrorTitle = 'Sign-in failed') => {
+    const parsed = formatAuthError(err);
+    setError(parsed.message);
+    setNoticeType(parsed.isCancelled ? 'info' : 'error');
+    setShowRedirectOption(parsed.suggestRedirect);
+    if (parsed.isCancelled) {
+      pushToast({
+        type: 'info',
+        message: 'Sign-in cancelled',
+        detail: 'Click Get Started Now to try again, or use Redirect Sign-In.',
+      });
+    } else {
+      console.error(logLabel, err);
+      pushToast({ type: 'error', message: toastErrorTitle, detail: parsed.message });
+    }
   };
 
   const handleContinueWithGoogle = async () => {
@@ -181,15 +223,14 @@ export function AuthGate() {
     try {
       popupPromise = signInWithGooglePopup();
     } catch (err) {
-      console.error('Google sign-in launch error:', err);
-      const parsed = formatAuthError(err);
-      setError(parsed.message);
-      setShowRedirectOption(parsed.suggestRedirect);
-      pushToast({ type: 'error', message: 'Sign-in failed', detail: parsed.message });
+      reportAuthFailure('Google sign-in launch error:', err);
       return;
     }
 
     setError('');
+    setNoticeType('error');
+    setUnauthorizedHost('');
+    setCopiedHost(false);
     setSlowPopup(false);
     setLoading(true);
 
@@ -210,11 +251,7 @@ export function AuthGate() {
       }
     } catch (err) {
       if (attemptId !== attemptRef.current) return;
-      console.error('Google sign-in error:', err);
-      const parsed = formatAuthError(err);
-      setError(parsed.message);
-      setShowRedirectOption(parsed.suggestRedirect);
-      pushToast({ type: 'error', message: 'Sign-in failed', detail: parsed.message });
+      reportAuthFailure('Google sign-in error:', err);
     } finally {
       if (attemptId === attemptRef.current) {
         setLoading(false);
@@ -224,14 +261,14 @@ export function AuthGate() {
 
   const handleRedirectSignIn = async () => {
     setError('');
+    setNoticeType('error');
+    setUnauthorizedHost('');
+    setCopiedHost(false);
     setLoading(true);
     try {
       await signInWithGoogleRedirect();
     } catch (err) {
-      console.error('Google redirect launch error:', err);
-      const parsed = formatAuthError(err);
-      setError(parsed.message);
-      pushToast({ type: 'error', message: 'Redirect sign-in failed', detail: parsed.message });
+      reportAuthFailure('Google redirect launch error:', err, 'Redirect sign-in failed');
       setLoading(false);
     }
   };
@@ -363,9 +400,9 @@ export function AuthGate() {
 
             {(error || slowPopup || showRedirectOption) && (
               <div
-                role="alert"
+                role={error && noticeType === 'error' ? 'alert' : 'status'}
                 className={`mt-5 max-w-md px-4 py-3 rounded-[12px] border text-[13px] space-y-2.5 ${
-                  error
+                  error && noticeType === 'error'
                     ? 'bg-red-50 border-red-200 text-red-700'
                     : 'bg-zinc-50 border-zinc-200 text-zinc-700'
                 }`}
@@ -377,24 +414,68 @@ export function AuthGate() {
                     Sign-in popup didn&apos;t open? Some browsers or embedded previews block popups.
                   </p>
                 )}
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleRedirectSignIn}
-                    className="px-3 py-1.5 rounded-lg bg-[#111113] text-white text-[12px] font-medium hover:bg-zinc-800 cursor-pointer transition-colors"
-                  >
-                    Continue with Redirect
-                  </button>
-                  {loading && (
+                {unauthorizedHost && (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     <button
                       type="button"
-                      onClick={handleCancelLoading}
-                      className="px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-[#111113] text-[12px] font-medium hover:bg-zinc-100 cursor-pointer transition-colors"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(unauthorizedHost);
+                          setCopiedHost(true);
+                          window.setTimeout(() => setCopiedHost(false), 1800);
+                        } catch {
+                          pushToast({ type: 'warning', message: 'Copy failed', detail: unauthorizedHost });
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#111113] text-white text-[12px] font-medium hover:bg-zinc-800 cursor-pointer transition-colors"
                     >
-                      Cancel
+                      {copiedHost ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedHost ? 'Copied' : 'Copy domain'}
                     </button>
-                  )}
-                </div>
+                    {FIREBASE_AUTH_SETTINGS_URL && (
+                      <a
+                        href={FIREBASE_AUTH_SETTINGS_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-[#111113] text-[12px] font-medium hover:bg-zinc-100 transition-colors"
+                      >
+                        Firebase Auth Settings
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                    <a
+                      href={MAIN_APP_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-[#111113] text-[12px] font-medium hover:bg-zinc-100 transition-colors"
+                    >
+                      Open Main App
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                )}
+                {(showRedirectOption || slowPopup || loading) && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(showRedirectOption || slowPopup) && (
+                      <button
+                        type="button"
+                        onClick={handleRedirectSignIn}
+                        className="px-3 py-1.5 rounded-lg bg-[#111113] text-white text-[12px] font-medium hover:bg-zinc-800 cursor-pointer transition-colors"
+                      >
+                        Continue with Redirect
+                      </button>
+                    )}
+                    {loading && (
+                      <button
+                        type="button"
+                        onClick={handleCancelLoading}
+                        className="px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-[#111113] text-[12px] font-medium hover:bg-zinc-100 cursor-pointer transition-colors"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
