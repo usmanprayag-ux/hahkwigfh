@@ -136,24 +136,38 @@ function TaskFlowShell() {
       return;
     }
     testConnection();
-    resolveGoogleRedirectResult().catch((err) => {
-      const code =
-        err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-      const msg = err instanceof Error ? err.message : String(err || '');
-      const combined = `${code} ${msg}`;
-      if (
-        combined.includes('popup-closed-by-user') ||
-        combined.includes('cancelled-popup-request')
-      ) {
-        return;
-      }
-      console.error('Google redirect sign-in failed:', err);
-      pushToast({
-        type: 'error',
-        message: 'Google sign-in did not complete',
-        detail: code || 'Please try signing in again.',
+    resolveGoogleRedirectResult()
+      .then((user) => {
+        if (user) {
+          setCloudUser(
+            {
+              uid: user.uid,
+              displayName: user.displayName || 'Eastud User',
+              email: user.email || '',
+              photoURL: user.photoURL || '',
+            },
+            true
+          );
+        }
+      })
+      .catch((err) => {
+        const code =
+          err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+        const msg = err instanceof Error ? err.message : String(err || '');
+        const combined = `${code} ${msg}`;
+        if (
+          combined.includes('popup-closed-by-user') ||
+          combined.includes('cancelled-popup-request')
+        ) {
+          return;
+        }
+        console.error('Google redirect sign-in failed:', err);
+        pushToast({
+          type: 'error',
+          message: 'Google sign-in did not complete',
+          detail: code || 'Please try signing in again.',
+        });
       });
-    });
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (!user) {
         setCloudUser(null, true);

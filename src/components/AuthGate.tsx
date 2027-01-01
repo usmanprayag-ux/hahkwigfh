@@ -116,10 +116,23 @@ export function AuthGate() {
   const [slowPopup, setSlowPopup] = useState(false);
   const [showRedirectOption, setShowRedirectOption] = useState(false);
   const [error, setError] = useState('');
+  const [errorCode, setErrorCode] = useState('');
   const [noticeType, setNoticeType] = useState<'error' | 'info'>('error');
   const [unauthorizedHost, setUnauthorizedHost] = useState('');
   const [copiedHost, setCopiedHost] = useState(false);
+  const [isEmbedded, setIsEmbedded] = useState(false);
+  const [currentUrl, setCurrentUrl] = useState(MAIN_APP_URL);
   const attemptRef = useRef(0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setCurrentUrl(window.location.href);
+    try {
+      setIsEmbedded(window.self !== window.top);
+    } catch {
+      setIsEmbedded(true);
+    }
+  }, []);
 
   useEffect(() => {
     if (!loading) {
@@ -135,7 +148,7 @@ export function AuthGate() {
 
   const formatAuthError = (
     err: unknown
-  ): { message: string; suggestRedirect: boolean; isCancelled: boolean } => {
+  ): { code: string; message: string; suggestRedirect: boolean; isCancelled: boolean } => {
     const code =
       err && typeof err === 'object' && 'code' in err
         ? String((err as { code?: unknown }).code || '')
@@ -149,19 +162,25 @@ export function AuthGate() {
     ) {
       setUnauthorizedHost('');
       return {
-        message:
-          'Sign-in window was closed before finishing. Click Get Started Now to try again, or use Redirect Sign-In.',
+        code,
+        message: isEmbedded
+          ? 'The sign-in popup closed before finishing inside this preview. Open Eastud in a new tab to sign in reliably, or try again.'
+          : 'Sign-in window closed before finishing. Try again, allow popups for this site, or open Eastud in a regular browser tab.',
         suggestRedirect: true,
         isCancelled: true,
       };
     }
     if (
       combined.includes('popup-blocked') ||
-      combined.includes('operation-not-supported-in-this-environment')
+      combined.includes('operation-not-supported-in-this-environment') ||
+      combined.includes('web-storage-unsupported')
     ) {
       setUnauthorizedHost('');
       return {
-        message: 'Your browser blocked the sign-in popup. Allow popups or use Redirect Sign-In below.',
+        code,
+        message: combined.includes('web-storage-unsupported')
+          ? 'Browser storage is blocked in this window. Enable cookies/storage or open Eastud in a regular browser tab.'
+          : 'Your browser blocked the sign-in popup. Allow popups, open Eastud in a new tab, or use Redirect Sign-In below.',
         suggestRedirect: true,
         isCancelled: false,
       };
@@ -170,6 +189,7 @@ export function AuthGate() {
       const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
       setUnauthorizedHost(host);
       return {
+        code,
         message: `Google sign-in is blocked on ${host} until this domain is added to Firebase Auth.`,
         suggestRedirect: false,
         isCancelled: false,
@@ -178,6 +198,7 @@ export function AuthGate() {
     setUnauthorizedHost('');
     if (combined.includes('network-request-failed')) {
       return {
+        code,
         message: 'Network error while connecting to Google. Check your connection and try again.',
         suggestRedirect: false,
         isCancelled: false,
@@ -185,15 +206,17 @@ export function AuthGate() {
     }
     if (combined.includes('operation-not-allowed')) {
       return {
+        code,
         message: 'Google Sign-In is disabled in this Firebase project. Enable Google under Firebase Authentication.',
         suggestRedirect: false,
         isCancelled: false,
       };
     }
     return {
+      code,
       message: code
-        ? `Unable to sign in right now (${code}). Please try again or use Redirect Sign-In.`
-        : 'Unable to sign in right now. Please try again or use Redirect Sign-In.',
+        ? `Unable to sign in right now (${code}). Please try again or open Eastud in a new tab.`
+        : 'Unable to sign in right now. Please try again or open Eastud in a new tab.',
       suggestRedirect: true,
       isCancelled: false,
     };
@@ -202,13 +225,16 @@ export function AuthGate() {
   const reportAuthFailure = (logLabel: string, err: unknown, toastErrorTitle = 'Sign-in failed') => {
     const parsed = formatAuthError(err);
     setError(parsed.message);
+    setErrorCode(parsed.code);
     setNoticeType(parsed.isCancelled ? 'info' : 'error');
     setShowRedirectOption(parsed.suggestRedirect);
     if (parsed.isCancelled) {
       pushToast({
         type: 'info',
         message: 'Sign-in cancelled',
-        detail: 'Click Get Started Now to try again, or use Redirect Sign-In.',
+        detail: isEmbedded
+          ? 'Open Eastud in a new tab if the popup keeps closing.'
+          : 'Click Get Started Now to try again.',
       });
     } else {
       console.error(logLabel, err);
@@ -228,9 +254,11 @@ export function AuthGate() {
     }
 
     setError('');
+    setErrorCode('');
     setNoticeType('error');
     setUnauthorizedHost('');
     setCopiedHost(false);
+    setShowRedirectOption(false);
     setSlowPopup(false);
     setLoading(true);
 
@@ -261,6 +289,7 @@ export function AuthGate() {
 
   const handleRedirectSignIn = async () => {
     setError('');
+    setErrorCode('');
     setNoticeType('error');
     setUnauthorizedHost('');
     setCopiedHost(false);
@@ -414,6 +443,11 @@ export function AuthGate() {
                     Sign-in popup didn&apos;t open? Some browsers or embedded previews block popups.
                   </p>
                 )}
+                {errorCode && (
+                  <p className="font-mono text-[11px] opacity-75">
+                    Code: {errorCode}
+                  </p>
+                )}
                 {unauthorizedHost && (
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     <button
@@ -454,13 +488,34 @@ export function AuthGate() {
                     </a>
                   </div>
                 )}
-                {(showRedirectOption || slowPopup || loading) && (
+                {(showRedirectOption || slowPopup || loading || isEmbedded) && (
                   <div className="flex flex-wrap items-center gap-2">
+                    {!unauthorizedHost && (showRedirectOption || slowPopup) && (
+                      <button
+                        type="button"
+                        onClick={handleContinueWithGoogle}
+                        disabled={loading}
+                        className="px-3 py-1.5 rounded-lg bg-[#111113] text-white text-[12px] font-medium hover:bg-zinc-800 cursor-pointer transition-colors disabled:opacity-60"
+                      >
+                        Try Again
+                      </button>
+                    )}
+                    {(isEmbedded || showRedirectOption || slowPopup) && !unauthorizedHost && (
+                      <a
+                        href={currentUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-[#111113] text-[12px] font-medium hover:bg-zinc-100 transition-colors"
+                      >
+                        Open in New Tab
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
                     {(showRedirectOption || slowPopup) && (
                       <button
                         type="button"
                         onClick={handleRedirectSignIn}
-                        className="px-3 py-1.5 rounded-lg bg-[#111113] text-white text-[12px] font-medium hover:bg-zinc-800 cursor-pointer transition-colors"
+                        className="px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-[#111113] text-[12px] font-medium hover:bg-zinc-100 cursor-pointer transition-colors"
                       >
                         Continue with Redirect
                       </button>

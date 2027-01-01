@@ -12,6 +12,7 @@ import {
   where,
 } from 'firebase/firestore';
 import {
+  browserPopupRedirectResolver,
   getRedirectResult,
   signInWithPopup,
   signInWithRedirect,
@@ -32,20 +33,20 @@ import { localDb } from '../db/localDb';
 import { getLevelInfo } from '../constants';
 
 export function signInWithGooglePopup() {
-  return signInWithPopup(auth, googleProvider);
+  return signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
 }
 
 export async function signInWithGoogle() {
-  const result = await signInWithPopup(auth, googleProvider);
+  const result = await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
   return result.user;
 }
 
 export function signInWithGoogleRedirect() {
-  return signInWithRedirect(auth, googleProvider);
+  return signInWithRedirect(auth, googleProvider, browserPopupRedirectResolver);
 }
 
 export async function resolveGoogleRedirectResult() {
-  const result = await getRedirectResult(auth);
+  const result = await getRedirectResult(auth, browserPopupRedirectResolver);
   return result?.user ?? null;
 }
 
